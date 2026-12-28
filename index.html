@@ -182,6 +182,7 @@
       display: grid;
       place-items: center;
       padding: 24px;
+      overflow-y: auto;
       background: rgba(5, 7, 22, .72);
       backdrop-filter: blur(5px);
       transition: opacity .2s, visibility .2s, background-color .3s;
@@ -242,6 +243,9 @@
     }
     .overlay-card {
       width: min(420px, 100%);
+      max-height: 100%;
+      overflow-y: auto;
+      margin: auto;
       text-align: center;
       padding: 30px 28px;
       border: 1px solid rgba(84, 233, 255, .25);
@@ -249,6 +253,52 @@
       background: rgba(11, 13, 34, .96);
       box-shadow: 0 18px 60px rgba(0, 0, 0, .48), inset 0 0 40px rgba(90, 87, 255, .08), 0 0 35px rgba(85, 91, 242, .1);
     }
+    .results-panel {
+      margin: 0 0 16px;
+      padding: 10px;
+      border: 1px solid rgba(84, 233, 255, .18);
+      border-radius: 8px;
+      background: rgba(5, 9, 28, .58);
+      text-align: left;
+    }
+    .results-panel[hidden] { display: none; }
+    .results-heading {
+      margin: 0 0 8px;
+      color: #8ceeff;
+      font: 9px Consolas, "Courier New", monospace;
+      letter-spacing: .12em;
+      text-align: center;
+    }
+    .results-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .result-stat {
+      min-width: 0;
+      padding: 7px 6px;
+      border: 1px solid rgba(84, 233, 255, .12);
+      border-radius: 5px;
+      background: rgba(84, 233, 255, .035);
+    }
+    .result-stat span {
+      display: block;
+      color: #8e92bd;
+      font: 7px Consolas, "Courier New", monospace;
+      letter-spacing: .06em;
+    }
+    .result-stat strong {
+      display: block;
+      margin-top: 4px;
+      color: #e2faff;
+      font: 12px Consolas, "Courier New", monospace;
+      overflow-wrap: anywhere;
+    }
+    .result-stat .rating-value { color: var(--teal); font-size: 15px; }
+    .results-unlock {
+      margin-top: 8px;
+      color: #9af4ff;
+      font: 8px Consolas, "Courier New", monospace;
+      letter-spacing: .06em;
+      text-align: center;
+    }
+    #progressValue.unlocked { color: var(--teal); }
     .overlay-icon {
       width: 52px; height: 52px;
       margin: 0 auto 15px;
@@ -453,6 +503,8 @@
       canvas { min-height: 350px; }
       .sidebar { grid-template-columns: 1fr; }
       .sidebar-card:last-child { grid-column: auto; }
+      .results-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .overlay-card { padding: 24px 18px; }
       .footer { font-size: 8px; }
     }
   </style>
@@ -516,6 +568,18 @@
             </div>
             <h3 id="overlayTitle">Level 1: Signal Protection Training</h3>
             <p id="overlayMessage">Complete three guided steps: reach the comms beacon, activate your jammer, then protect the uplink from three slow practice signals.</p>
+            <section class="results-panel" id="resultsPanel" aria-label="Level 1 performance results" aria-live="polite" hidden>
+              <div class="results-heading" id="resultsHeading">LEVEL 1 PERFORMANCE</div>
+              <div class="results-grid">
+                <div class="result-stat"><span>FINAL SCORE</span><strong id="resultScore">00000</strong></div>
+                <div class="result-stat"><span>SURVIVAL TIME</span><strong id="resultTime">00:00</strong></div>
+                <div class="result-stat"><span>HOSTILES BLOCKED</span><strong id="resultBlocked">0 / 3</strong></div>
+                <div class="result-stat"><span>SIGNAL INTEGRITY</span><strong id="resultIntegrity">100%</strong></div>
+                <div class="result-stat"><span>DRONE HULL</span><strong id="resultHull">100%</strong></div>
+                <div class="result-stat"><span>PERFORMANCE</span><strong class="rating-value" id="resultRating">S · 100</strong></div>
+              </div>
+              <div class="results-unlock" id="resultsUnlock">LEVEL 2 UNLOCKED · PROGRESS SAVED</div>
+            </section>
             <button class="primary-button" id="startButton">Begin training</button>
             <button class="secondary-button" id="freePlayButton" type="button">Skip tutorial · free defense</button>
             <span class="overlay-hint" id="overlayHint">WASD / ARROWS TO MOVE &nbsp;·&nbsp; HOLD SPACE TO JAM</span>
@@ -552,6 +616,7 @@
           <div class="hud-row"><span class="label" id="objectiveLabel">TRAINING OBJECTIVE</span><span class="value" id="objectiveValue">MOVE TO BEACON</span></div>
           <div class="wave-progress"><span id="waveProgress"></span></div>
           <div class="hud-row"><span class="label">BEST SCORE</span><span class="value" id="bestValue">00000</span></div>
+          <div class="hud-row"><span class="label">PROGRESSION</span><span class="value" id="progressValue">LEVEL 2 LOCKED</span></div>
         </section>
 
         <section class="sidebar-card">
@@ -606,6 +671,16 @@
       const overlayHint = document.getElementById("overlayHint");
       const startButton = document.getElementById("startButton");
       const freePlayButton = document.getElementById("freePlayButton");
+      const resultsPanel = document.getElementById("resultsPanel");
+      const resultsHeading = document.getElementById("resultsHeading");
+      const resultScore = document.getElementById("resultScore");
+      const resultTime = document.getElementById("resultTime");
+      const resultBlocked = document.getElementById("resultBlocked");
+      const resultIntegrity = document.getElementById("resultIntegrity");
+      const resultHull = document.getElementById("resultHull");
+      const resultRating = document.getElementById("resultRating");
+      const resultsUnlock = document.getElementById("resultsUnlock");
+      const progressValue = document.getElementById("progressValue");
       const pauseButton = document.getElementById("pauseButton");
       const muteButton = document.getElementById("muteButton");
       const musicEnabledInput = document.getElementById("musicEnabled");
@@ -681,6 +756,7 @@
       ];
       const STORAGE_KEY = "g0465-signal-jammer-best";
       const AUDIO_STORAGE_KEY = "g0465-signal-jammer-audio";
+      const PROGRESS_STORAGE_KEY = "g0465-signal-jammer-progress";
       const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
       const random = (min, max) => Math.random() * (max - min) + min;
 
@@ -1381,6 +1457,11 @@
           this.state = "ready";
           this.score = 0;
           this.best = this.readBest();
+          this.progressSaved = false;
+          this.progress = this.readProgress();
+          this.mode = "training";
+          this.level = 1;
+          this.secondaryStartMode = "freeplay";
           this.signalIntegrity = 100;
           this.lastSignalDamage = 0;
           this.signalDamageFlash = 0;
@@ -1419,6 +1500,14 @@
           this.resizeObserver.observe(canvas.parentElement);
           this.resize();
           this.updateBestDisplay();
+          this.configureSecondaryAction(
+            this.progress.level2Unlocked ? "level2" : "freeplay",
+            this.progress.level2Unlocked ? "Continue to Level 2" : "Skip tutorial · free defense"
+          );
+          this.updateProgressDisplay();
+          if (this.progress.bestTrainingResult) {
+            this.showTrainingResults(this.progress.bestTrainingResult, "LEVEL 1 PERSONAL BEST");
+          }
           requestAnimationFrame((time) => this.loop(time));
         }
 
@@ -1437,6 +1526,139 @@
           } catch (error) {
             console.warn("Could not save the best score; it will be available for this session only.", error);
           }
+        }
+
+        emptyProgress() {
+          return {
+            level1Completed: false,
+            level2Unlocked: false,
+            bestTrainingResult: null,
+            lastTrainingResult: null
+          };
+        }
+
+        normalizeTrainingResult(value) {
+          if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+          const numericFields = [
+            "score", "survivalTime", "enemiesBlocked", "signalIntegrity",
+            "droneHull", "performanceScore"
+          ];
+          if (!numericFields.every((field) => Number.isFinite(value[field]))) return null;
+          return {
+            score: Math.max(0, Math.floor(value.score)),
+            survivalTime: Math.max(0, value.survivalTime),
+            enemiesBlocked: Math.max(0, Math.floor(value.enemiesBlocked)),
+            signalIntegrity: clamp(value.signalIntegrity, 0, 100),
+            droneHull: clamp(value.droneHull, 0, 100),
+            performanceScore: clamp(Math.round(value.performanceScore), 0, 100),
+            rating: ["S", "A", "B", "C"].includes(value.rating) ? value.rating : "C"
+          };
+        }
+
+        readProgress() {
+          try {
+            const raw = localStorage.getItem(PROGRESS_STORAGE_KEY);
+            if (raw === null) {
+              this.progressSaved = false;
+              return this.emptyProgress();
+            }
+            const stored = JSON.parse(raw);
+            if (!stored || typeof stored !== "object" || Array.isArray(stored)) {
+              console.warn("Saved progression data is invalid; starting with Level 2 locked.");
+              return this.emptyProgress();
+            }
+            const level1Completed = stored.level1Completed === true;
+            const progress = {
+              level1Completed,
+              level2Unlocked: level1Completed || stored.level2Unlocked === true,
+              bestTrainingResult: this.normalizeTrainingResult(stored.bestTrainingResult),
+              lastTrainingResult: this.normalizeTrainingResult(stored.lastTrainingResult)
+            };
+            this.progressSaved = true;
+            return progress;
+          } catch (error) {
+            console.warn("Could not load progression; Level 2 will remain locked for this session.", error);
+            this.progressSaved = false;
+            return this.emptyProgress();
+          }
+        }
+
+        saveProgress() {
+          try {
+            localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(this.progress));
+            return true;
+          } catch (error) {
+            console.warn("Could not save progression; the Level 2 unlock is available for this session only.", error);
+            return false;
+          }
+        }
+
+        configureSecondaryAction(mode, label) {
+          this.secondaryStartMode = mode;
+          freePlayButton.textContent = label;
+        }
+
+        updateProgressDisplay() {
+          progressValue.textContent = this.progress.level2Unlocked ? "LEVEL 2 UNLOCKED" : "LEVEL 2 LOCKED";
+          progressValue.classList.toggle("unlocked", this.progress.level2Unlocked);
+        }
+
+        formatTime(seconds) {
+          const wholeSeconds = Math.floor(Math.max(0, seconds));
+          return `${String(Math.floor(wholeSeconds / 60)).padStart(2, "0")}:${String(wholeSeconds % 60).padStart(2, "0")}`;
+        }
+
+        createTrainingResult() {
+          const enemiesBlocked = Math.min(this.trainingSignalsProtected, this.trainingGoal);
+          const signalIntegrity = Math.ceil(clamp(this.signalIntegrity, 0, 100));
+          const droneHull = Math.ceil(clamp(this.drone.health, 0, 100));
+          const blockedPercent = enemiesBlocked / this.trainingGoal * 100;
+          const performanceScore = Math.round((signalIntegrity + droneHull + blockedPercent) / 3);
+          return {
+            score: Math.max(0, Math.floor(this.score)),
+            survivalTime: Math.max(0, Math.round(this.elapsed * 10) / 10),
+            enemiesBlocked,
+            signalIntegrity,
+            droneHull,
+            performanceScore,
+            rating: performanceScore >= 98 ? "S"
+              : performanceScore >= 90 ? "A"
+                : performanceScore >= 80 ? "B" : "C"
+          };
+        }
+
+        saveTrainingProgress(result) {
+          const previousBest = this.progress.bestTrainingResult;
+          const isBetter = !previousBest ||
+            result.performanceScore > previousBest.performanceScore ||
+            (result.performanceScore === previousBest.performanceScore && result.score > previousBest.score) ||
+            (result.performanceScore === previousBest.performanceScore &&
+              result.score === previousBest.score && result.survivalTime < previousBest.survivalTime);
+          this.progress = {
+            level1Completed: true,
+            level2Unlocked: true,
+            bestTrainingResult: isBetter ? result : previousBest,
+            lastTrainingResult: result
+          };
+          this.progressSaved = this.saveProgress();
+          this.updateProgressDisplay();
+          this.configureSecondaryAction("level2", "Continue to Level 2");
+        }
+
+        showTrainingResults(result, heading) {
+          resultsHeading.textContent = heading;
+          resultScore.textContent = String(result.score).padStart(5, "0");
+          resultTime.textContent = this.formatTime(result.survivalTime);
+          resultBlocked.textContent = `${result.enemiesBlocked} / ${this.trainingGoal}`;
+          resultIntegrity.textContent = `${result.signalIntegrity}%`;
+          resultHull.textContent = `${result.droneHull}%`;
+          resultRating.textContent = `${result.rating} · ${result.performanceScore}`;
+          resultsUnlock.textContent = this.progress.level2Unlocked
+            ? this.progressSaved
+              ? "LEVEL 2 UNLOCKED · PROGRESS SAVED"
+              : "LEVEL 2 UNLOCKED THIS SESSION · SAVE FAILED"
+            : "PERSONAL BEST · COMPLETE LEVEL 1 TO UNLOCK LEVEL 2";
+          resultsPanel.hidden = false;
         }
 
         resize() {
@@ -1458,8 +1680,17 @@
           this.drone.y = clamp(this.drone.y || this.height - 72, 54, this.height - this.drone.radius - 29);
         }
 
-        start(mode = this.trainingMode ? "training" : "freeplay") {
-          this.trainingMode = mode !== "freeplay";
+        start(mode = this.mode) {
+          if (!["training", "freeplay", "level2"].includes(mode)) {
+            throw new RangeError(`Unknown game mode: ${mode}`);
+          }
+          if (mode === "level2" && !this.progress.level2Unlocked) {
+            console.warn("Level 2 cannot start until Level 1 is complete.");
+            return false;
+          }
+          this.mode = mode;
+          this.level = mode === "level2" ? 2 : mode === "training" ? 1 : 0;
+          this.trainingMode = mode === "training";
           this.state = "playing";
           this.score = 0;
           this.signalIntegrity = 100;
@@ -1497,7 +1728,7 @@
           overlay.classList.add("hidden");
           startButton.blur();
           pauseButton.disabled = false;
-          liveBadge.textContent = "ENGAGED";
+          liveBadge.textContent = mode === "level2" ? "LEVEL 2" : "ENGAGED";
           uplinkText.textContent = "PROTECTED";
           if (this.trainingMode) {
             this.setTrainingStep(1);
@@ -1507,6 +1738,7 @@
             tutorialPanel.classList.remove("warning");
             this.updateHud();
           }
+          return true;
         }
 
         trainingWaypoint() {
@@ -1603,7 +1835,12 @@
         }
 
         completeTraining() {
-          if (this.trainingComplete) return;
+          const victoryConditionsMet = this.trainingMode &&
+            this.trainingSignalsProtected >= this.trainingGoal &&
+            this.signalIntegrity > 0 && this.drone.health > 0;
+          if (this.trainingComplete || !victoryConditionsMet) return;
+          const result = this.createTrainingResult();
+          this.saveTrainingProgress(result);
           this.trainingComplete = true;
           this.state = "complete";
           audio.setGameActive(false);
@@ -1624,11 +1861,11 @@
           uplinkText.textContent = "PROTECTED";
           this.showOverlay(
             "Level 1 complete!",
-            "Training passed. The communication tower is secure and all three practice signals were intercepted.",
-            "Replay training"
+            "Victory conditions met: block all three hostile signals while keeping the uplink and drone operational. Level 2 is now available.",
+            "Replay Level 1"
           );
+          this.showTrainingResults(result, "LEVEL 1 PERFORMANCE");
           overlay.classList.add("victory");
-          freePlayButton.textContent = "Continue to free defense";
           freePlayButton.hidden = false;
           overlayHint.textContent = "SIGNAL PROTECTION TRAINING · COMPLETE";
           this.best = Math.max(this.best, this.score);
@@ -1653,13 +1890,14 @@
             this.state = "playing";
             audio.setGameActive(true);
             overlay.classList.add("hidden");
-            liveBadge.textContent = "ENGAGED";
+            liveBadge.textContent = this.mode === "level2" ? "LEVEL 2" : "ENGAGED";
             uplinkText.textContent = "PROTECTED";
           }
         }
 
         showOverlay(title, message, buttonText) {
           freePlayButton.hidden = true;
+          resultsPanel.hidden = true;
           overlay.classList.remove("victory");
           overlayTitle.textContent = title;
           overlayMessage.textContent = message;
@@ -1681,13 +1919,29 @@
           pauseButton.disabled = true;
           liveBadge.textContent = reason === "drone" ? "DRONE DOWN" : "BREACHED";
           uplinkText.textContent = "OFFLINE";
-          const title = reason === "drone" ? "Defense drone disabled" : "Signal integrity lost";
+          const title = this.mode === "level2"
+            ? "Level 2 defense ended"
+            : reason === "drone" ? "Defense drone disabled" : "Signal integrity lost";
           const outcome = reason === "drone"
             ? "Drone hull depleted."
             : "Signal integrity fell to 0%.";
-          this.showOverlay(title, `${outcome} You neutralized ${this.score} hostile ${this.score === 1 ? "signal" : "signals"} through wave ${String(this.wave).padStart(2, "0")}.`, "Reinitialize");
+          const restartLabel = this.mode === "level2" ? "Retry Level 2"
+            : this.trainingMode ? "Retry Level 1" : "Restart free defense";
+          this.showOverlay(
+            title,
+            `${outcome} You neutralized ${this.score} hostile ${this.score === 1 ? "signal" : "signals"} through wave ${String(this.wave).padStart(2, "0")}.`,
+            restartLabel
+          );
           overlayHint.textContent = "DEFENSE SIMULATION COMPLETE";
-          freePlayButton.textContent = this.trainingMode ? "Skip to free defense" : "Start Level 1 training";
+          if (this.mode === "level2") {
+            this.configureSecondaryAction("training", "Replay Level 1");
+          } else if (this.trainingMode && this.progress.level2Unlocked) {
+            this.configureSecondaryAction("level2", "Continue to Level 2");
+          } else if (this.trainingMode) {
+            this.configureSecondaryAction("freeplay", "Skip to free defense");
+          } else {
+            this.configureSecondaryAction("training", "Start Level 1 training");
+          }
           freePlayButton.hidden = false;
           this.best = Math.max(this.best, this.score);
           this.saveBest();
@@ -2176,8 +2430,7 @@
 
         updateHud() {
           scoreValue.textContent = String(this.score).padStart(5, "0");
-          const wholeSeconds = Math.floor(this.elapsed);
-          timerValue.textContent = `${String(Math.floor(wholeSeconds / 60)).padStart(2, "0")}:${String(wholeSeconds % 60).padStart(2, "0")}`;
+          timerValue.textContent = this.formatTime(this.elapsed);
           enemyCount.textContent = String(this.enemies.length).padStart(2, "0");
           enemyCount.classList.toggle("threat", this.enemies.length > 0);
           healthText.textContent = `${Math.ceil(this.drone.health)}%`;
@@ -2244,8 +2497,10 @@
             }
           });
           powerupIdle.hidden = hasActivePowerup;
-          waveLabel.textContent = this.trainingMode ? "TRAINING LEVEL" : "CURRENT WAVE";
-          objectiveLabel.textContent = this.trainingMode ? "TRAINING OBJECTIVE" : "WAVE OBJECTIVE";
+          waveLabel.textContent = this.trainingMode ? "TRAINING LEVEL"
+            : this.mode === "level2" ? "LEVEL 2 WAVE" : "CURRENT WAVE";
+          objectiveLabel.textContent = this.trainingMode ? "TRAINING OBJECTIVE"
+            : this.mode === "level2" ? "LEVEL 2 OBJECTIVE" : "WAVE OBJECTIVE";
           waveValue.textContent = String(this.wave).padStart(2, "0");
           if (this.trainingMode) {
             let progress = 0;
@@ -3063,7 +3318,7 @@
         if (!event.repeat && event.key === "Shift") game.drone.startDash(game);
         if (!event.repeat && event.key.toLowerCase() === "p") game.pause();
         if (!event.repeat && (event.key === "Enter" || event.key === " ") && game.state !== "playing" && game.state !== "paused") {
-          game.start(game.trainingMode ? "training" : "freeplay");
+          game.start(game.mode);
         }
       });
       window.addEventListener("keyup", (event) => setKey(event.key, false));
@@ -3077,9 +3332,9 @@
       });
       startButton.addEventListener("click", () => {
         if (game.state === "paused") game.pause();
-        else game.start(game.trainingMode ? "training" : "freeplay");
+        else game.start(game.mode);
       });
-      freePlayButton.addEventListener("click", () => game.start("freeplay"));
+      freePlayButton.addEventListener("click", () => game.start(game.secondaryStartMode));
       pauseButton.addEventListener("click", () => game.pause());
       canvas.addEventListener("pointermove", (event) => {
         const bounds = canvas.getBoundingClientRect();
