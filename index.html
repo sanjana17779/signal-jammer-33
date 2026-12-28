@@ -383,7 +383,7 @@
           <div class="control-row"><span>Jam field (hold)</span><kbd>SPACE</kbd></div>
           <div class="control-row"><span>Pause / resume</span><kbd>P</kbd></div>
           <div class="divider"></div>
-          <p class="mission-note"><strong>Protocol:</strong> Protect the uplink; hostile hits deal 12–30% integrity damage. Recovery begins after 2.5s without a hit. Hold SPACE to jam (drains energy); release to recharge. Crimson drones track you, violet waves sweep lanes, amber particles rush the uplink, and blue heavies absorb more hits. Neutralize 8 signals per wave.</p>
+          <p class="mission-note"><strong>Protocol:</strong> Crimson drones, violet waves, amber particles, and blue heavies use straight, zigzag, curved, or unpredictable tower-bound paths. Speed and health rise as waves progress; tougher hostiles need repeated jammer hits. Impacts deal 12–30% integrity damage; recovery starts after 2.5s. Hold SPACE to jam (drains energy); release to recharge. Neutralize 8 per wave.</p>
         </section>
       </aside>
     </section>
@@ -798,6 +798,7 @@
           const x = random(margin, Math.max(margin + 1, this.width - margin));
           const roll = Math.random();
           const type = roll < 0.42 ? "drone" : roll < 0.67 ? "wave" : roll < 0.88 ? "particle" : "heavy";
+          const patterns = ["straight", "zigzag", "curved", "unpredictable"];
           const specs = {
             drone: { radius: 9, collisionRadius: 10, minSpeed: 82, maxSpeed: 112, health: 1, damage: 20, score: 10, shieldCost: 15, color: COLORS.red },
             wave: { radius: 18, collisionRadius: 23, minSpeed: 62, maxSpeed: 82, health: 1, damage: 30, score: 20, shieldCost: 23, color: COLORS.purple },
@@ -805,24 +806,68 @@
             heavy: { radius: 12, collisionRadius: 14, minSpeed: 54, maxSpeed: 76, health: 2, damage: 30, score: 25, shieldCost: 26, color: COLORS.blue }
           };
           const spec = specs[type];
+          const sweep = random(this.width * 0.12, this.width * 0.24);
+          const pattern = patterns[Math.floor(Math.random() * patterns.length)];
+          const maxHealth = Math.min(4, spec.health + Math.floor((this.wave - 1) / 3));
           this.enemies.push({
-            x, y: -24, baseX: x, age: 0,
+            x, y: -24, spawnX: x, spawnY: -24, age: 0,
             radius: spec.radius,
             collisionRadius: spec.collisionRadius,
-            speed: random(spec.minSpeed, spec.maxSpeed) + (this.wave - 1) * 7,
+            speed: random(spec.minSpeed, spec.maxSpeed) + Math.min(24, (this.wave - 1) * 4),
             phase: random(0, Math.PI * 2),
-            drift: random(-25, 25),
-            sweep: random(this.width * 0.12, this.width * 0.24),
+            sweep,
             waveHalfWidth: type === "wave" ? clamp(random(this.width * 0.08, this.width * 0.14), 35, 140) : 0,
-            health: spec.health,
+            health: maxHealth,
+            maxHealth,
             damage: spec.damage,
             scoreValue: spec.score,
             shieldCost: spec.shieldCost,
             color: spec.color,
             vx: 0,
             vy: spec.minSpeed,
-            type
+            type,
+            pattern,
+            curveOffset: random(-1, 1) * Math.min(this.width * 0.12, sweep * 0.75),
+            patternFrequency: random(4.5, 8),
+            turnTimer: random(0.12, 0.3),
+            wanderGoal: random(-1, 1),
+            wanderOffset: 0,
+            shieldHitCooldown: 0
           });
+        }
+
+        updateEnemyMovement(enemy, dt) {
+          const previousX = enemy.x;
+          const previousY = enemy.y;
+          enemy.age += dt;
+          enemy.shieldHitCooldown = Math.max(0, enemy.shieldHitCooldown - dt);
+          const tower = this.towerPosition();
+          const progress = clamp((enemy.y - enemy.spawnY) / Math.max(1, tower.y - enemy.spawnY), 0, 1);
+          const pathX = enemy.spawnX + (tower.x - enemy.spawnX) * progress;
+
+          if (enemy.pattern === "zigzag") {
+            enemy.x = pathX + Math.sin(enemy.age * enemy.patternFrequency + enemy.phase) *
+              enemy.sweep * Math.sin(Math.PI * progress);
+          } else if (enemy.pattern === "curved") {
+            enemy.x = pathX + enemy.curveOffset * Math.sin(Math.PI * progress);
+          } else if (enemy.pattern === "unpredictable") {
+            enemy.turnTimer -= dt;
+            if (enemy.turnTimer <= 0) {
+              enemy.wanderGoal = random(-1, 1);
+              enemy.turnTimer = random(0.12, 0.3);
+            }
+            enemy.wanderOffset += (enemy.wanderGoal - enemy.wanderOffset) * (1 - Math.exp(-5 * dt));
+            enemy.x = pathX + enemy.wanderOffset * enemy.sweep * Math.sin(Math.PI * progress);
+          } else {
+            enemy.x = pathX;
+          }
+
+          enemy.y += enemy.speed * dt;
+          enemy.x = clamp(enemy.x, enemy.radius, this.width - enemy.radius);
+          if (dt > 0) {
+            enemy.vx = (enemy.x - previousX) / dt;
+            enemy.vy = (enemy.y - previousY) / dt;
+          }
         }
 
         burst(x, y, color, count) {
@@ -899,6 +944,19 @@
           }
         }
 
+        damageEnemy(enemy) {
+          enemy.health = Math.max(0, enemy.health - 1);
+          if (enemy.health > 0) {
+            this.burst(enemy.x, enemy.y, enemy.color, 8);
+            return false;
+          }
+
+          const index = this.enemies.indexOf(enemy);
+          if (index !== -1) this.enemies.splice(index, 1);
+          this.neutralizeEnemy(enemy);
+          return true;
+        }
+
         update(dt) {
           if (this.state !== "playing") {
             this.updateParticles(dt * 0.45);
@@ -915,30 +973,7 @@
 
           for (let i = this.enemies.length - 1; i >= 0; i--) {
             const enemy = this.enemies[i];
-            enemy.age += dt;
-            if (enemy.type === "drone") {
-              const targetDx = this.drone.x - enemy.x;
-              const desiredVx = clamp(targetDx * 1.15, -enemy.speed * 0.72, enemy.speed * 0.72);
-              enemy.vx += (desiredVx - enemy.vx) * (1 - Math.exp(-2.6 * dt));
-              enemy.x += enemy.vx * dt + Math.sin(enemy.age * 4 + enemy.phase) * enemy.drift * dt * 0.3;
-              enemy.y += enemy.speed * dt;
-            } else if (enemy.type === "wave") {
-              enemy.x = enemy.baseX + Math.sin(enemy.age * 1.65 + enemy.phase) * enemy.sweep;
-              enemy.y += enemy.speed * dt;
-            } else if (enemy.type === "particle") {
-              const target = this.towerPosition();
-              const dx = target.x - enemy.x;
-              const dy = target.y - enemy.y;
-              const distance = Math.hypot(dx, dy) || 1;
-              enemy.vx = dx / distance * enemy.speed + Math.sin(enemy.age * 11 + enemy.phase) * 28;
-              enemy.vy = dy / distance * enemy.speed;
-              enemy.x += enemy.vx * dt;
-              enemy.y += enemy.vy * dt;
-            } else {
-              enemy.y += enemy.speed * dt;
-              enemy.x += Math.sin(enemy.age * 2 + enemy.phase) * enemy.drift * dt;
-            }
-            enemy.x = clamp(enemy.x, enemy.radius, this.width - enemy.radius);
+            this.updateEnemyMovement(enemy, dt);
           }
 
           this.updateWaveEffects(dt);
@@ -949,10 +984,11 @@
             const tower = this.towerPosition();
             const towerDistance = this.enemyDistance(enemy, tower.x, tower.y);
             if (this.drone.shieldActive && droneDistance <= this.drone.shieldRadius + enemy.collisionRadius) {
-              this.enemies.splice(i, 1);
-              this.neutralizeEnemy(enemy);
-              this.addWaveEffect(enemy.x, enemy.y, 74, COLORS.teal, 0.38);
-              this.drone.consumeShieldEnergy(enemy.shieldCost, this);
+              if (enemy.shieldHitCooldown === 0) {
+                enemy.shieldHitCooldown = 0.48;
+                if (this.damageEnemy(enemy)) this.addWaveEffect(enemy.x, enemy.y, 74, COLORS.teal, 0.38);
+                this.drone.consumeShieldEnergy(enemy.shieldCost, this);
+              }
               continue;
             }
             if (towerDistance < this.towerCollisionRadius + enemy.collisionRadius) {
@@ -1019,15 +1055,7 @@
                 if (distance + enemy.collisionRadius < previousRadius ||
                   distance - enemy.collisionRadius > effect.radius) continue;
                 effect.hitEnemies.add(enemy);
-                if (enemy.type === "heavy" && enemy.health > 1) {
-                  enemy.health--;
-                  this.burst(enemy.x, enemy.y, enemy.color, 8);
-                  this.drone.consumeShieldEnergy(enemy.shieldCost, this);
-                  continue;
-                }
-                this.enemies.splice(enemyIndex, 1);
-                this.neutralizeEnemy(enemy);
-                this.addWaveEffect(enemy.x, enemy.y, 62, COLORS.teal, 0.32);
+                if (this.damageEnemy(enemy)) this.addWaveEffect(enemy.x, enemy.y, 62, COLORS.teal, 0.32);
                 this.drone.consumeShieldEnergy(enemy.shieldCost, this);
               }
             }
@@ -1457,8 +1485,8 @@
             ctx.rotate(Math.sin(time * 2 + enemy.phase) * 0.16);
             ctx.beginPath();
             if (enemy.type === "heavy") {
-            ctx.moveTo(0, -enemy.radius - 2); ctx.lineTo(enemy.radius + 2, 0);
-            ctx.lineTo(0, enemy.radius + 2); ctx.lineTo(-enemy.radius - 2, 0); ctx.closePath();
+              ctx.moveTo(0, -enemy.radius - 2); ctx.lineTo(enemy.radius + 2, 0);
+              ctx.lineTo(0, enemy.radius + 2); ctx.lineTo(-enemy.radius - 2, 0); ctx.closePath();
             } else {
               ctx.moveTo(0, -enemy.radius); ctx.lineTo(enemy.radius, enemy.radius);
               ctx.lineTo(-enemy.radius, enemy.radius); ctx.closePath();
@@ -1469,12 +1497,7 @@
             ctx.shadowBlur = 0;
             ctx.fillStyle = color;
             ctx.beginPath(); ctx.arc(0, 1, enemy.type === "drone" ? 2.5 : 2, 0, Math.PI * 2); ctx.fill();
-            if (enemy.type === "heavy" && enemy.health > 1) {
-              ctx.strokeStyle = "rgba(125, 140, 255, .55)";
-              ctx.beginPath();
-              ctx.arc(0, 0, enemy.radius + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (enemy.health / 2));
-              ctx.stroke();
-            } else if (enemy.type === "drone") {
+            if (enemy.type === "drone") {
               ctx.globalAlpha = 0.55 + pulse * 0.2;
               ctx.beginPath();
               ctx.moveTo(-enemy.radius * 1.7, enemy.radius * 0.8);
@@ -1482,6 +1505,16 @@
               ctx.lineTo(enemy.radius * 1.7, enemy.radius * 0.8);
               ctx.stroke();
             }
+          }
+          if (enemy.maxHealth > 1) {
+            ctx.globalAlpha = 0.85;
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 2;
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            ctx.arc(0, 0, enemy.radius + 5, -Math.PI / 2,
+              -Math.PI / 2 + Math.PI * 2 * (enemy.health / enemy.maxHealth));
+            ctx.stroke();
           }
           ctx.restore();
         }
