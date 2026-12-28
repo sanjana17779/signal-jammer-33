@@ -665,6 +665,8 @@
 
       const canvas = document.getElementById("gameCanvas");
       const ctx = canvas.getContext("2d");
+      const introHeading = document.querySelector(".intro h2");
+      const introMessage = document.querySelector(".intro p");
       const overlay = document.getElementById("gameOverlay");
       const overlayTitle = document.getElementById("overlayTitle");
       const overlayMessage = document.getElementById("overlayMessage");
@@ -1467,6 +1469,7 @@
           this.signalDamageFlash = 0;
           this.recoveryFlash = 0;
           this.screenShake = 0;
+          this.barrierHitCooldown = 0;
           this.towerCollisionRadius = 30;
           this.trainingMode = true;
           this.trainingStage = 0;
@@ -1691,6 +1694,19 @@
           this.mode = mode;
           this.level = mode === "level2" ? 2 : mode === "training" ? 1 : 0;
           this.trainingMode = mode === "training";
+          introHeading.textContent = mode === "level2"
+            ? "Level 2 // Advanced Interference Battlefield"
+            : mode === "training" ? "Protect the signal. Break the breach." : "Signal defense // Free-play response";
+          introMessage.textContent = mode === "level2"
+            ? "Route through multiple comm paths, avoid moving barriers, and intercept faster hostiles entering through corrupted breach zones."
+            : mode === "training"
+              ? "Start with Level 1: Signal Protection Training. Learn to pilot your drone, activate its jammer, and protect the communication tower through a guided, low-threat mission."
+              : "Free defense is an endless signal-response simulation. Protect the uplink, intercept hostiles, and survive escalating waves.";
+          canvas.setAttribute("aria-label", mode === "level2"
+            ? "Level 2 advanced interference battlefield with moving barriers and hostile breach zones."
+            : mode === "training"
+              ? "Level 1 training field. Follow the tutorial, pilot the drone, and protect the communication tower."
+              : "Free defense battlefield. Pilot the drone and protect the communication tower.");
           this.state = "playing";
           this.score = 0;
           this.signalIntegrity = 100;
@@ -1698,6 +1714,7 @@
           this.signalDamageFlash = 0;
           this.recoveryFlash = 0;
           this.screenShake = 0;
+          this.barrierHitCooldown = 0;
           this.wave = 1;
           this.waveCount = 0;
           this.waveTarget = this.trainingMode ? this.trainingGoal : 8;
@@ -1730,6 +1747,9 @@
           pauseButton.disabled = false;
           liveBadge.textContent = mode === "level2" ? "LEVEL 2" : "ENGAGED";
           uplinkText.textContent = "PROTECTED";
+          if (mode === "level2") {
+            this.showPowerupNotice("WATCH BREACH LANES · AVOID MOBILE GATES", COLORS.red);
+          }
           if (this.trainingMode) {
             this.setTrainingStep(1);
           } else {
@@ -1948,11 +1968,74 @@
           this.updateHud();
         }
 
+        enemyZones() {
+          const zoneWidth = this.width * 0.19;
+          return [
+            { left: this.width * 0.045, right: this.width * 0.045 + zoneWidth, label: "BREACH ZONE A", color: COLORS.red, phase: 0.4 },
+            { left: this.width * 0.955 - zoneWidth, right: this.width * 0.955, label: "BREACH ZONE B", color: COLORS.purple, phase: 2.2 }
+          ];
+        }
+
+        isEnemyZone(x) {
+          return this.enemyZones().some((zone) => x >= zone.left && x <= zone.right);
+        }
+
+        movingBarrierLayout() {
+          return [
+            {
+              orientation: "horizontal",
+              x: this.width * (0.5 + Math.sin(this.elapsed * 0.72) * 0.17),
+              y: this.height * 0.59,
+              length: this.width * 0.42,
+              thickness: 9,
+              color: COLORS.red
+            },
+            {
+              orientation: "vertical",
+              x: this.width * (0.5 + Math.sin(this.elapsed * 0.56 + 1.7) * 0.24),
+              y: this.height * 0.78,
+              length: this.height * 0.16,
+              thickness: 9,
+              color: COLORS.purple
+            }
+          ];
+        }
+
+        updateAdvancedBarriers(dt) {
+          this.barrierHitCooldown = Math.max(0, this.barrierHitCooldown - dt);
+          if (this.barrierHitCooldown > 0 || this.drone.invulnerability > 0) return;
+          const radius = this.drone.radius + 5;
+          const barrier = this.movingBarrierLayout().find((item) => item.orientation === "horizontal"
+            ? Math.abs(this.drone.y - item.y) <= radius + item.thickness / 2 &&
+              Math.abs(this.drone.x - item.x) <= item.length / 2 + radius
+            : Math.abs(this.drone.x - item.x) <= radius + item.thickness / 2 &&
+              Math.abs(this.drone.y - item.y) <= item.length / 2 + radius);
+          if (!barrier) return;
+
+          this.barrierHitCooldown = 1.15;
+          if (this.drone.shieldActive) {
+            this.drone.consumeShieldEnergy(14, this);
+            this.addWaveEffect(this.drone.x, this.drone.y, 58, barrier.color, 0.32);
+            this.burst(this.drone.x, this.drone.y, barrier.color, 9);
+            audio.playEffect("collision", 0.45);
+          } else {
+            this.drone.invulnerability = 1.15;
+            this.damageDrone(12);
+          }
+        }
+
         spawnEnemy() {
           const margin = 28;
-          const x = random(margin, Math.max(margin + 1, this.width - margin));
+          const zones = this.enemyZones();
+          const useBreachLane = this.mode === "level2" && Math.random() < 0.76;
+          const lane = zones[Math.floor(Math.random() * zones.length)];
+          const x = useBreachLane
+            ? random(Math.max(margin, lane.left), Math.min(this.width - margin, lane.right))
+            : random(margin, Math.max(margin + 1, this.width - margin));
           const roll = Math.random();
-          const type = roll < 0.42 ? "drone" : roll < 0.67 ? "wave" : roll < 0.88 ? "particle" : "heavy";
+          const type = this.mode === "level2"
+            ? roll < 0.36 ? "drone" : roll < 0.64 ? "wave" : roll < 0.78 ? "particle" : "heavy"
+            : roll < 0.42 ? "drone" : roll < 0.67 ? "wave" : roll < 0.88 ? "particle" : "heavy";
           const patterns = ["straight", "zigzag", "curved", "unpredictable"];
           const specs = {
             drone: { radius: 9, collisionRadius: 10, minSpeed: 82, maxSpeed: 112, health: 1, damage: 20, score: 10, shieldCost: 15, color: COLORS.red },
@@ -1963,23 +2046,26 @@
           const spec = specs[type];
           const sweep = random(this.width * 0.12, this.width * 0.24);
           const pattern = patterns[Math.floor(Math.random() * patterns.length)];
-          const maxHealth = Math.min(4, spec.health + Math.floor((this.wave - 1) / 3));
+          const advanced = this.mode === "level2";
+          const speedBoost = advanced ? 1.14 : 1;
+          const maxHealth = Math.min(4, spec.health + Math.floor((this.wave - 1) / 3) +
+            (advanced && type === "heavy" ? 1 : 0));
           this.enemies.push({
             x, y: -24, spawnX: x, spawnY: -24, age: 0,
             radius: spec.radius,
             collisionRadius: spec.collisionRadius,
-            speed: random(spec.minSpeed, spec.maxSpeed) + Math.min(24, (this.wave - 1) * 4),
+            speed: (random(spec.minSpeed, spec.maxSpeed) + Math.min(24, (this.wave - 1) * 4)) * speedBoost,
             phase: random(0, Math.PI * 2),
             sweep,
             waveHalfWidth: type === "wave" ? clamp(random(this.width * 0.08, this.width * 0.14), 35, 140) : 0,
             health: maxHealth,
             maxHealth,
-            damage: spec.damage,
+            damage: Math.ceil(spec.damage * (advanced ? 1.12 : 1)),
             scoreValue: spec.score,
-            shieldCost: spec.shieldCost,
+            shieldCost: Math.ceil(spec.shieldCost * (advanced ? 1.12 : 1)),
             color: spec.color,
             vx: 0,
-            vy: spec.minSpeed,
+            vy: spec.minSpeed * speedBoost,
             type,
             pattern,
             curveOffset: random(-1, 1) * Math.min(this.width * 0.12, sweep * 0.75),
@@ -2105,7 +2191,8 @@
             enemy.x = pathX;
           }
 
-          enemy.y += enemy.speed * dt;
+          const zoneBoost = this.mode === "level2" && this.isEnemyZone(enemy.x) ? 1.2 : 1;
+          enemy.y += enemy.speed * zoneBoost * dt;
           enemy.x = clamp(enemy.x, enemy.radius, this.width - enemy.radius);
           if (dt > 0) {
             enemy.vx = (enemy.x - previousX) / dt;
@@ -2286,13 +2373,20 @@
           this.elapsed += dt;
           this.updatePowerupTimers(dt);
           this.drone.update(dt, this);
+          if (this.mode === "level2") {
+            this.updateAdvancedBarriers(dt);
+            if (this.state !== "playing") return;
+          }
           if (this.trainingMode) {
             this.updateTraining(dt);
           } else {
             this.spawnTimer -= dt;
             if (this.spawnTimer <= 0) {
               this.spawnEnemy();
-              this.spawnTimer = Math.max(0.34, random(0.72, 1.25) - (this.wave - 1) * 0.055);
+              const advanced = this.mode === "level2";
+              const interval = random(advanced ? 0.58 : 0.72, advanced ? 1.02 : 1.25);
+              this.spawnTimer = Math.max(advanced ? 0.28 : 0.34,
+                interval - (this.wave - 1) * (advanced ? 0.065 : 0.055));
             }
             this.updatePowerups(dt);
           }
@@ -2590,6 +2684,178 @@
             ctx.globalAlpha = 1;
           });
           ctx.restore();
+        }
+
+        drawAdvancedBattlefield(time) {
+          const zones = this.enemyZones();
+          const zoneTop = this.height * 0.1;
+          const zoneHeight = this.height * 0.79;
+          ctx.save();
+          zones.forEach((zone, index) => {
+            const fill = index === 0 ? "rgba(255, 101, 115, .075)" : "rgba(161, 108, 255, .075)";
+            ctx.globalAlpha = 0.68 + Math.sin(time * 2.2 + zone.phase) * 0.18;
+            ctx.fillStyle = fill;
+            ctx.fillRect(zone.left, zoneTop, zone.right - zone.left, zoneHeight);
+            ctx.strokeStyle = zone.color;
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 7]);
+            ctx.beginPath();
+            ctx.moveTo(zone.left, zoneTop);
+            ctx.lineTo(zone.left, zoneTop + zoneHeight);
+            ctx.moveTo(zone.right, zoneTop);
+            ctx.lineTo(zone.right, zoneTop + zoneHeight);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 0.55;
+            ctx.font = "7px Consolas, monospace";
+            ctx.textAlign = "center";
+            ctx.fillStyle = zone.color;
+            ctx.fillText(zone.label, (zone.left + zone.right) / 2, zoneTop + 12);
+          });
+          ctx.restore();
+
+          const nodes = [
+            [0.06, 0.16], [0.24, 0.23], [0.41, 0.12], [0.59, 0.18], [0.78, 0.11], [0.96, 0.21],
+            [0.08, 0.38], [0.28, 0.43], [0.47, 0.36], [0.68, 0.46], [0.9, 0.39],
+            [0.12, 0.65], [0.35, 0.61], [0.64, 0.66], [0.88, 0.62]
+          ].map(([x, y]) => ({ x: x * this.width, y: y * this.height }));
+          const routes = [
+            [0, 1, 2, 3, 4, 5],
+            [0, 6, 7, 8, 9, 10, 5],
+            [6, 11, 12, 13, 14, 10],
+            [2, 8, 12],
+            [4, 9, 13]
+          ];
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          routes.forEach((route, routeIndex) => {
+            const points = route.map((index) => nodes[index]);
+            ctx.beginPath();
+            points.forEach((point, index) => {
+              if (index === 0) ctx.moveTo(point.x, point.y);
+              else ctx.lineTo(point.x, point.y);
+            });
+            ctx.globalAlpha = 0.34;
+            ctx.strokeStyle = routeIndex % 2 ? COLORS.purple : COLORS.teal;
+            ctx.lineWidth = 1.2;
+            ctx.shadowColor = ctx.strokeStyle;
+            ctx.shadowBlur = 9;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            for (let echo = 0; echo < 2; echo++) {
+              const scaled = ((time * 0.14 + routeIndex * 0.19 + echo * 0.48) % 1) * (points.length - 1);
+              const segment = Math.floor(scaled);
+              const blend = scaled - segment;
+              const from = points[segment];
+              const to = points[Math.min(segment + 1, points.length - 1)];
+              ctx.globalAlpha = 0.9 - echo * 0.25;
+              ctx.fillStyle = routeIndex % 2 ? COLORS.purple : COLORS.teal;
+              ctx.shadowColor = ctx.fillStyle;
+              ctx.shadowBlur = 11;
+              ctx.beginPath();
+              ctx.arc(from.x + (to.x - from.x) * blend,
+                from.y + (to.y - from.y) * blend, 2.1 - echo * 0.4, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          });
+          nodes.forEach((node, index) => {
+            const color = index % 4 === 0 ? COLORS.purple : COLORS.teal;
+            ctx.globalAlpha = 0.62 + Math.sin(time * 3 + index) * 0.24;
+            ctx.fillStyle = color;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 8;
+            ctx.beginPath();
+            ctx.arc(node.x, node.y, index % 4 === 0 ? 2.4 : 1.7, 0, Math.PI * 2);
+            ctx.fill();
+          });
+          ctx.restore();
+
+          const corruptedNodes = [
+            { x: 0.2, y: 0.32, phase: 0.2 },
+            { x: 0.8, y: 0.29, phase: 2.1 },
+            { x: 0.5, y: 0.55, phase: 4.2 }
+          ];
+          corruptedNodes.forEach((node) => {
+            const x = node.x * this.width;
+            const y = node.y * this.height;
+            const pulse = 0.72 + Math.sin(time * 4 + node.phase) * 0.28;
+            const radius = 9 + pulse * 2;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(time * (node.phase % 2 ? -0.5 : 0.5));
+            ctx.globalAlpha = 0.8;
+            ctx.fillStyle = "rgba(42, 10, 38, .82)";
+            ctx.strokeStyle = COLORS.red;
+            ctx.shadowColor = COLORS.red;
+            ctx.shadowBlur = 16 * pulse;
+            ctx.lineWidth = 1.4;
+            ctx.beginPath();
+            for (let point = 0; point < 6; point++) {
+              const angle = point * Math.PI / 3;
+              const jitter = point % 2 ? 0.82 : 1;
+              const px = Math.cos(angle) * radius * jitter;
+              const py = Math.sin(angle) * radius * jitter;
+              if (point === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.globalAlpha = 0.9;
+            ctx.strokeStyle = COLORS.purple;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(-radius * 0.48, -radius * 0.2);
+            ctx.lineTo(radius * 0.48, radius * 0.2);
+            ctx.moveTo(radius * 0.25, -radius * 0.46);
+            ctx.lineTo(-radius * 0.35, radius * 0.46);
+            ctx.stroke();
+            ctx.globalAlpha = 0.62;
+            ctx.font = "6px Consolas, monospace";
+            ctx.textAlign = "center";
+            ctx.fillStyle = COLORS.red;
+            ctx.fillText("CORRUPTED NODE", 0, radius + 11);
+            ctx.restore();
+          });
+
+          this.movingBarrierLayout().forEach((barrier, index) => {
+            ctx.save();
+            ctx.translate(barrier.x, barrier.y);
+            if (barrier.orientation === "vertical") ctx.rotate(Math.PI / 2);
+            ctx.lineCap = "round";
+            ctx.globalAlpha = 0.22;
+            ctx.strokeStyle = barrier.color;
+            ctx.lineWidth = barrier.thickness + 8;
+            ctx.shadowColor = barrier.color;
+            ctx.shadowBlur = 18;
+            ctx.beginPath();
+            ctx.moveTo(-barrier.length / 2, 0);
+            ctx.lineTo(barrier.length / 2, 0);
+            ctx.stroke();
+            ctx.globalAlpha = 0.9;
+            ctx.lineWidth = barrier.thickness / 2;
+            ctx.setLineDash([8, 6]);
+            ctx.lineDashOffset = -time * 32;
+            ctx.beginPath();
+            ctx.moveTo(-barrier.length / 2, 0);
+            ctx.lineTo(barrier.length / 2, 0);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 0.86;
+            ctx.fillStyle = barrier.color;
+            ctx.shadowBlur = 12;
+            [-barrier.length / 2, barrier.length / 2].forEach((end) => {
+              ctx.beginPath();
+              ctx.arc(end, 0, 3.2, 0, Math.PI * 2);
+              ctx.fill();
+            });
+            ctx.globalAlpha = 0.7;
+            ctx.font = "6px Consolas, monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(`MOBILE GATE ${index + 1}`, 0, -8);
+            ctx.restore();
+          });
         }
 
         drawTower(x, baseY, scale, time, accent) {
@@ -2904,6 +3170,7 @@
           ctx.globalAlpha = 1;
 
           this.drawNetworkPaths(time);
+          if (this.mode === "level2") this.drawAdvancedBattlefield(time);
           this.drawTower(this.width * 0.095, this.height * 0.76, 0.88, time, COLORS.teal);
           this.drawTower(this.width * 0.905, this.height * 0.76, 0.88, time, COLORS.purple);
           this.drawCentralTower(time);
