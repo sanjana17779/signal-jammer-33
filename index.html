@@ -1317,7 +1317,7 @@
             context.arc(0, 0, this.shieldRadius * 0.88, time * 0.7, time * 0.7 + Math.PI * 1.25);
             context.stroke();
             context.save();
-            context.rotate(time * 2.1);
+            context.rotate(time * 3.6);
             context.scale(1, 0.52);
             context.globalAlpha = 0.66;
             context.strokeStyle = COLORS.teal;
@@ -1337,7 +1337,7 @@
             }
             context.restore();
             context.save();
-            context.rotate(-time * 1.55);
+            context.rotate(-time * 2.7);
             context.scale(0.48, 1);
             context.globalAlpha = 0.46;
             context.strokeStyle = COLORS.purple;
@@ -1351,13 +1351,29 @@
             context.stroke();
             context.setLineDash([]);
             for (let i = 0; i < 4; i++) {
-              const angle = time * 0.9 + i * Math.PI / 2;
+              const angle = time * 2.1 + i * Math.PI / 2;
               context.globalAlpha = 0.75;
               context.fillStyle = i % 2 ? COLORS.purple : COLORS.teal;
               context.beginPath();
               context.arc(Math.cos(angle) * this.shieldRadius * 0.9,
                 Math.sin(angle) * this.shieldRadius * 0.9, 2, 0, Math.PI * 2);
               context.fill();
+            }
+            context.restore();
+            context.save();
+            context.rotate(time * 4.4);
+            context.scale(1, 0.48);
+            context.globalAlpha = 0.72;
+            context.strokeStyle = COLORS.teal;
+            context.lineWidth = 2;
+            context.shadowColor = COLORS.teal;
+            context.shadowBlur = 14;
+            for (let i = 0; i < 4; i++) {
+              const angle = i * Math.PI / 2;
+              context.beginPath();
+              context.arc(0, 0, this.shieldRadius * 0.98,
+                angle - 0.18, angle + 0.18);
+              context.stroke();
             }
             context.restore();
             context.globalAlpha = 1;
@@ -1469,6 +1485,8 @@
           this.signalDamageFlash = 0;
           this.recoveryFlash = 0;
           this.screenShake = 0;
+          this.slowMotionTimer = 0;
+          this.slowMotionScale = 1;
           this.barrierHitCooldown = 0;
           this.electricalZoneWarningCycles = {};
           this.electricalZoneHitCooldowns = {};
@@ -1718,6 +1736,8 @@
           this.signalDamageFlash = 0;
           this.recoveryFlash = 0;
           this.screenShake = 0;
+          this.slowMotionTimer = 0;
+          this.slowMotionScale = 1;
           this.barrierHitCooldown = 0;
           this.electricalZoneWarningCycles = {};
           this.electricalZoneHitCooldowns = {};
@@ -2325,20 +2345,36 @@
           if (this.explosions.length >= 24) this.explosions.shift();
           this.explosions.push({
             x, y, color, maxRadius, life: 0.44, duration: 0.44,
-            rotation: random(0, Math.PI * 2)
+            rotation: random(0, Math.PI * 2), phase: random(0, Math.PI * 2)
           });
+          this.screenShake = Math.max(this.screenShake, Math.min(3.2, maxRadius * 0.022));
         }
 
         triggerJammerPulse(x, y) {
           this.addWaveEffect(x, y, 104, COLORS.teal, 0.58, true);
           this.addWaveEffect(x, y, 144, COLORS.purple, 0.78);
           this.addWaveEffect(x, y, 76, COLORS.teal, 0.42);
+          for (let i = 0; i < 6; i++) {
+            const angle = i * Math.PI / 3;
+            const reach = 88 + (i % 2) * 18;
+            this.addBeamEffect(x, y,
+              x + Math.cos(angle) * reach,
+              y + Math.sin(angle) * reach,
+              i % 2 ? COLORS.purple : COLORS.teal, 0.24);
+          }
           this.burst(x, y, COLORS.teal, 22);
-          this.screenShake = Math.max(this.screenShake, 1.6);
+          this.screenShake = Math.max(this.screenShake, 2.1);
+          this.triggerSlowMotion(0.16, 0.7);
           if (this.isTowerProtected()) {
             const tower = this.towerPosition();
             this.addBeamEffect(x, y, tower.x, tower.y, COLORS.teal, 0.38);
           }
+        }
+
+        triggerSlowMotion(duration, scale) {
+          if (this.state !== "playing" || duration <= 0) return;
+          this.slowMotionTimer = Math.max(this.slowMotionTimer, duration);
+          this.slowMotionScale = Math.min(this.slowMotionScale, clamp(scale, 0.28, 1));
         }
 
         addBeamEffect(x1, y1, x2, y2, color, duration = 0.22) {
@@ -2408,7 +2444,8 @@
         addWaveEffect(x, y, maxRadius, color, duration, interference = false) {
           this.waveEffects.push({
             x, y, maxRadius, color, duration, life: duration,
-            radius: 8, interference, hitEnemies: new Set()
+            radius: 8, interference, rotation: random(0, Math.PI * 2),
+            hitEnemies: new Set()
           });
         }
 
@@ -2417,7 +2454,10 @@
           this.waveCount++;
           const blastSize = enemy.type === "heavy" ? 108 : enemy.type === "wave" ? 84 : 62;
           this.createExplosion(enemy.x, enemy.y, enemy.color, blastSize);
-          this.screenShake = Math.max(this.screenShake, enemy.type === "heavy" ? 3.2 : 1.6);
+          this.screenShake = Math.max(this.screenShake,
+            enemy.type === "heavy" ? 4.2 : enemy.type === "wave" ? 2.6 : 1.6);
+          if (enemy.type === "heavy") this.triggerSlowMotion(0.56, 0.34);
+          else if (this.drone.dashing) this.triggerSlowMotion(0.2, 0.58);
           this.burst(enemy.x, enemy.y, enemy.color, enemy.type === "wave" ? 20 : 12);
           if (this.trainingMode && enemy.training) {
             this.trainingSignalsProtected++;
@@ -2983,32 +3023,78 @@
             ctx.save();
             ctx.translate(barrier.x, barrier.y);
             ctx.rotate(barrier.angle);
+            ctx.scale(1, 0.56);
             ctx.lineCap = "round";
+            ctx.strokeStyle = barrier.color;
+            const halfLength = barrier.length / 2;
+            const fieldDepth = 20 + clamp(barrier.y / this.height, 0, 1) * 15;
+            const scanOffset = (time * 38 + index * 13) % (fieldDepth * 2) - fieldDepth;
+            ctx.globalAlpha = 0.15;
+            ctx.fillStyle = barrier.color;
+            ctx.shadowColor = barrier.color;
+            ctx.shadowBlur = 20;
+            ctx.beginPath();
+            ctx.moveTo(-halfLength, 0);
+            ctx.lineTo(-halfLength + 12, -fieldDepth);
+            ctx.lineTo(halfLength - 12, -fieldDepth);
+            ctx.lineTo(halfLength, 0);
+            ctx.lineTo(halfLength - 12, fieldDepth);
+            ctx.lineTo(-halfLength + 12, fieldDepth);
+            ctx.closePath();
+            ctx.fill();
+            ctx.globalAlpha = 0.48;
+            ctx.lineWidth = 0.7;
+            ctx.beginPath();
+            ctx.moveTo(-halfLength + 12, -fieldDepth);
+            ctx.lineTo(halfLength - 12, -fieldDepth);
+            ctx.moveTo(-halfLength + 12, fieldDepth);
+            ctx.lineTo(halfLength - 12, fieldDepth);
+            ctx.stroke();
+            for (let scan = 0; scan < 3; scan++) {
+              const y = scanOffset + scan * fieldDepth * 0.7;
+              if (Math.abs(y) > fieldDepth) continue;
+              ctx.globalAlpha = 0.25 + (1 - Math.abs(y) / fieldDepth) * 0.3;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(-halfLength + 14, y);
+              ctx.lineTo(halfLength - 14, y);
+              ctx.stroke();
+            }
             ctx.globalAlpha = 0.22;
             ctx.strokeStyle = barrier.color;
             ctx.lineWidth = barrier.thickness + 8;
             ctx.shadowColor = barrier.color;
             ctx.shadowBlur = 18;
             ctx.beginPath();
-            ctx.moveTo(-barrier.length / 2, 0);
-            ctx.lineTo(barrier.length / 2, 0);
+            ctx.moveTo(-halfLength, 0);
+            ctx.lineTo(halfLength, 0);
             ctx.stroke();
             ctx.globalAlpha = 0.9;
             ctx.lineWidth = barrier.thickness / 2;
             ctx.setLineDash([8, 6]);
             ctx.lineDashOffset = -time * 32;
             ctx.beginPath();
-            ctx.moveTo(-barrier.length / 2, 0);
-            ctx.lineTo(barrier.length / 2, 0);
+            ctx.moveTo(-halfLength, 0);
+            ctx.lineTo(halfLength, 0);
             ctx.stroke();
             ctx.setLineDash([]);
             ctx.globalAlpha = 0.86;
             ctx.fillStyle = barrier.color;
             ctx.shadowBlur = 12;
-            [-barrier.length / 2, barrier.length / 2].forEach((end) => {
+            [-halfLength, halfLength].forEach((end) => {
               ctx.beginPath();
               ctx.arc(end, 0, 3.2, 0, Math.PI * 2);
               ctx.fill();
+              ctx.save();
+              ctx.translate(end, 0);
+              ctx.rotate(time * (index % 2 ? -3 : 3.8));
+              ctx.globalAlpha = 0.72;
+              ctx.strokeStyle = barrier.color;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.ellipse(0, 0, 7, 4, 0, time * 0.6, time * 0.6 + Math.PI * 1.55);
+              ctx.stroke();
+              ctx.restore();
             });
             ctx.globalAlpha = 0.7;
             ctx.font = "6px Consolas, monospace";
@@ -3275,13 +3361,12 @@
         }
 
         drawBackground(time) {
-          ctx.clearRect(0, 0, this.width, this.height);
           const backdrop = ctx.createLinearGradient(0, 0, this.width, this.height);
           backdrop.addColorStop(0, "#0b1030");
           backdrop.addColorStop(0.48, "#090d25");
           backdrop.addColorStop(1, "#100d2e");
           ctx.fillStyle = backdrop;
-          ctx.fillRect(0, 0, this.width, this.height);
+          ctx.fillRect(-10, -10, this.width + 20, this.height + 20);
 
           const blueHaze = ctx.createRadialGradient(this.width * 0.19, this.height * 0.29, 0, this.width * 0.19, this.height * 0.29, this.width * 0.6);
           blueHaze.addColorStop(0, "rgba(37, 100, 255, 0.19)");
@@ -3457,9 +3542,9 @@
             const fade = Math.max(0, 1 - progress);
             const radius = 4 + effect.maxRadius * (1 - Math.pow(1 - progress, 2));
             context.save();
-            context.globalAlpha = fade * 0.34;
+            context.globalAlpha = fade * 0.38;
             context.shadowColor = effect.color;
-            context.shadowBlur = 28 * fade;
+            context.shadowBlur = 36 * fade;
             const glow = context.createRadialGradient(effect.x, effect.y, 0, effect.x, effect.y, radius);
             glow.addColorStop(0, "#ffffff");
             glow.addColorStop(0.16, effect.color);
@@ -3468,19 +3553,34 @@
             context.fillRect(effect.x - radius, effect.y - radius, radius * 2, radius * 2);
 
             context.translate(effect.x, effect.y);
-            context.rotate(effect.rotation + progress * 0.8);
-            context.globalAlpha = fade * 0.8;
+            context.rotate(effect.rotation + progress * 1.6);
+            context.scale(1, 0.58);
+            context.globalAlpha = fade * 0.9;
             context.strokeStyle = effect.color;
-            context.lineWidth = Math.max(0.8, 2.4 * fade);
-            context.shadowBlur = 16 * fade;
-            context.beginPath();
-            context.arc(0, 0, radius, 0, Math.PI * 2);
-            context.stroke();
-            context.globalAlpha = fade * 0.58;
-            context.lineWidth = Math.max(0.6, fade);
-            context.beginPath();
-            context.arc(0, 0, radius * 0.72, Math.PI * 0.08, Math.PI * 1.18);
-            context.stroke();
+            context.shadowBlur = 19 * fade;
+            for (let layer = 0; layer < 3; layer++) {
+              const layerRadius = radius * (1 - layer * 0.19);
+              context.globalAlpha = fade * (0.82 - layer * 0.2);
+              context.lineWidth = Math.max(0.7, (2.6 - layer * 0.7) * fade);
+              context.setLineDash(layer === 1 ? [9, 6] : []);
+              context.lineDashOffset = -progress * 54 + layer * 5;
+              context.beginPath();
+              context.ellipse(0, 0, layerRadius, layerRadius * (0.46 + layer * 0.06),
+                0, layer * 0.12, Math.PI * 2 + layer * 0.12);
+              context.stroke();
+            }
+            context.setLineDash([]);
+            context.globalAlpha = fade * 0.72;
+            context.lineWidth = Math.max(0.6, fade * 1.4);
+            for (let ray = 0; ray < 8; ray++) {
+              const angle = effect.phase + ray * Math.PI / 4;
+              const inner = radius * (0.58 + (ray % 2) * 0.06);
+              const outer = radius * (0.86 + (ray % 3) * 0.06);
+              context.beginPath();
+              context.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+              context.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+              context.stroke();
+            }
             context.restore();
           });
         }
@@ -3489,24 +3589,60 @@
           this.beamEffects.forEach((beam) => {
             const fade = Math.max(0, beam.life / beam.duration);
             const flicker = 0.8 + Math.sin(time * 75 + beam.phase) * 0.2;
+            const dx = beam.x2 - beam.x1;
+            const dy = beam.y2 - beam.y1;
+            const length = Math.hypot(dx, dy);
+            if (length < 1) return;
+            const normalX = -dy / length;
+            const normalY = dx / length;
+            const perspectiveWidth = (y) => 0.62 + clamp(y / this.height, 0, 1) * 0.62;
+            const startWidth = (2.8 + 5.2 * fade) * perspectiveWidth(beam.y1);
+            const endWidth = (1.3 + 3.2 * fade) * perspectiveWidth(beam.y2);
+            const ribbon = (widthScale) => {
+              context.beginPath();
+              context.moveTo(beam.x1 + normalX * startWidth * widthScale,
+                beam.y1 + normalY * startWidth * widthScale);
+              context.lineTo(beam.x2 + normalX * endWidth * widthScale,
+                beam.y2 + normalY * endWidth * widthScale);
+              context.lineTo(beam.x2 - normalX * endWidth * widthScale,
+                beam.y2 - normalY * endWidth * widthScale);
+              context.lineTo(beam.x1 - normalX * startWidth * widthScale,
+                beam.y1 - normalY * startWidth * widthScale);
+              context.closePath();
+            };
             context.save();
-            context.globalAlpha = fade * flicker;
-            context.lineCap = "round";
+            context.globalAlpha = fade * flicker * 0.26;
             context.shadowColor = beam.color;
-            context.shadowBlur = 18 * fade;
-            context.strokeStyle = beam.color;
-            context.lineWidth = 5 * fade + 0.5;
-            context.beginPath();
-            context.moveTo(beam.x1, beam.y1);
-            context.lineTo(beam.x2, beam.y2);
-            context.stroke();
-            context.strokeStyle = "#ecfcff";
-            context.lineWidth = 1.4 * fade;
+            context.shadowBlur = 24 * fade;
+            context.fillStyle = beam.color;
+            ribbon(2.4);
+            context.fill();
+            const gradient = context.createLinearGradient(beam.x1, beam.y1, beam.x2, beam.y2);
+            gradient.addColorStop(0, "#efffff");
+            gradient.addColorStop(0.42, beam.color);
+            gradient.addColorStop(1, "rgba(84, 233, 255, 0.1)");
+            context.globalAlpha = fade * flicker * 0.78;
+            context.fillStyle = gradient;
+            context.shadowBlur = 15 * fade;
+            ribbon(1);
+            context.fill();
+            context.globalAlpha = fade * 0.92;
+            context.strokeStyle = "#efffff";
+            context.lineWidth = Math.max(0.65, 1.4 * fade);
             context.shadowBlur = 8 * fade;
             context.beginPath();
             context.moveTo(beam.x1, beam.y1);
             context.lineTo(beam.x2, beam.y2);
             context.stroke();
+            const packetProgress = (time * 1.8 + beam.phase) % 1;
+            const packetX = beam.x1 + dx * packetProgress;
+            const packetY = beam.y1 + dy * packetProgress;
+            context.fillStyle = "#ffffff";
+            context.shadowColor = beam.color;
+            context.shadowBlur = 14;
+            context.beginPath();
+            context.arc(packetX, packetY, 1.5 + 2.5 * fade, 0, Math.PI * 2);
+            context.fill();
             context.fillStyle = beam.color;
             context.beginPath();
             context.arc(beam.x2, beam.y2, 2 + 5 * fade, 0, Math.PI * 2);
@@ -3521,37 +3657,38 @@
             const radius = 8 + (effect.maxRadius - 8) * progress;
             const alpha = Math.max(0, 1 - progress);
             context.save();
-            context.globalAlpha = alpha;
+            context.translate(effect.x, effect.y);
+            context.rotate(effect.rotation + time * (effect.interference ? 2.1 : 0.85));
+            context.scale(1, 0.54);
             context.strokeStyle = effect.color;
             context.shadowColor = effect.color;
             context.shadowBlur = 18 * alpha;
-            context.lineWidth = 2 * alpha + 0.5;
-            context.beginPath();
-            context.arc(effect.x, effect.y, radius, 0, Math.PI * 2);
-            context.stroke();
-            context.globalAlpha = alpha * 0.42;
-            context.lineWidth = 1;
-            context.beginPath();
-            context.arc(effect.x, effect.y, radius * 0.82, 0, Math.PI * 2);
-            context.stroke();
-            context.translate(effect.x, effect.y);
-            context.rotate(time * (effect.interference ? 0.9 : 0.3));
-            context.scale(1, 0.56);
-            context.globalAlpha = alpha * 0.62;
-            context.lineWidth = 1.1;
-            context.setLineDash([7, 6]);
-            context.lineDashOffset = -time * 16;
-            context.beginPath();
-            context.arc(0, 0, radius * 1.08, 0, Math.PI * 2);
-            context.stroke();
+            for (let layer = 0; layer < 3; layer++) {
+              const layerRadius = radius * (1 - layer * 0.18);
+              context.globalAlpha = alpha * (0.88 - layer * 0.19);
+              context.lineWidth = (2 - layer * 0.45) * alpha + 0.35;
+              context.setLineDash(layer === 1 ? [9, 7] : layer === 2 ? [2, 7] : []);
+              context.lineDashOffset = -time * (18 + layer * 8) + layer * 4;
+              context.beginPath();
+              context.ellipse(0, 0, layerRadius, layerRadius * (0.54 + layer * 0.04),
+                0, layer * 0.14, Math.PI * 2 + layer * 0.14);
+              context.stroke();
+            }
             context.setLineDash([]);
-            for (let i = 0; i < 3; i++) {
-              const angle = time * 1.7 + i * Math.PI * 2 / 3;
-              context.globalAlpha = alpha * 0.8;
+            for (let i = 0; i < 4; i++) {
+              const angle = time * (effect.interference ? 3.4 : 1.6) + effect.rotation +
+                i * Math.PI / 2;
+              const inner = radius * 0.72;
+              const outer = radius * (0.94 + (i % 2) * 0.08);
+              context.globalAlpha = alpha * 0.76;
+              context.lineWidth = Math.max(0.6, alpha * 1.5);
+              context.beginPath();
+              context.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+              context.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+              context.stroke();
               context.fillStyle = effect.color;
               context.beginPath();
-              context.arc(Math.cos(angle) * radius * 1.08,
-                Math.sin(angle) * radius * 1.08, 1.8, 0, Math.PI * 2);
+              context.arc(Math.cos(angle) * outer, Math.sin(angle) * outer, 1.6, 0, Math.PI * 2);
               context.fill();
             }
             context.restore();
@@ -3660,12 +3797,13 @@
         }
 
         draw(time) {
-          this.drawBackground(time);
+          ctx.clearRect(0, 0, this.width, this.height);
           ctx.save();
           if (this.screenShake > 0) {
             ctx.translate(Math.sin(time * 61) * this.screenShake,
               Math.cos(time * 47) * this.screenShake * 0.72);
           }
+          this.drawBackground(time);
           this.drawTrainingBeacon(time);
           this.powerups.forEach((pickup) => this.drawPowerup(pickup, time));
           this.enemies.forEach((enemy) => this.drawEnemy(enemy, time));
@@ -3704,13 +3842,30 @@
           });
           ctx.globalAlpha = 1;
           this.drone.draw(ctx, time);
+          if (this.slowMotionTimer > 0) {
+            const intensity = clamp(this.slowMotionTimer / 0.56, 0, 1);
+            const vignette = ctx.createRadialGradient(
+              this.width / 2, this.height / 2, Math.min(this.width, this.height) * 0.18,
+              this.width / 2, this.height / 2, Math.max(this.width, this.height) * 0.68
+            );
+            vignette.addColorStop(0, "rgba(62, 226, 255, 0)");
+            vignette.addColorStop(1, `rgba(101, 78, 255, ${0.2 * intensity})`);
+            ctx.fillStyle = vignette;
+            ctx.fillRect(-8, -8, this.width + 16, this.height + 16);
+          }
           ctx.restore();
         }
 
         loop(timestamp) {
-          const dt = this.lastFrame ? Math.min((timestamp - this.lastFrame) / 1000, 0.033) : 0;
+          const frameDt = this.lastFrame ? Math.min((timestamp - this.lastFrame) / 1000, 0.033) : 0;
           this.lastFrame = timestamp;
-          this.update(dt);
+          let updateScale = 1;
+          if (this.slowMotionTimer > 0) {
+            if (this.state === "playing") updateScale = this.slowMotionScale;
+            this.slowMotionTimer = Math.max(0, this.slowMotionTimer - frameDt);
+            if (this.slowMotionTimer === 0) this.slowMotionScale = 1;
+          }
+          this.update(frameDt * updateScale);
           this.draw(timestamp / 1000);
           requestAnimationFrame((time) => this.loop(time));
         }
