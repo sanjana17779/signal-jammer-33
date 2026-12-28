@@ -1470,6 +1470,10 @@
           this.recoveryFlash = 0;
           this.screenShake = 0;
           this.barrierHitCooldown = 0;
+          this.electricalZoneWarningCycles = {};
+          this.electricalZoneHitCooldowns = {};
+          this.assaultWarningTimer = 0;
+          this.nextAssaultAt = 12;
           this.towerCollisionRadius = 30;
           this.trainingMode = true;
           this.trainingStage = 0;
@@ -1698,12 +1702,12 @@
             ? "Level 2 // Advanced Interference Battlefield"
             : mode === "training" ? "Protect the signal. Break the breach." : "Signal defense // Free-play response";
           introMessage.textContent = mode === "level2"
-            ? "Route through multiple comm paths, avoid moving barriers, and intercept faster hostiles entering through corrupted breach zones."
+            ? "Route through multiple comm paths, avoid rotating gates and pulsing arc fields, and intercept faster hostiles from corrupted breach zones."
             : mode === "training"
               ? "Start with Level 1: Signal Protection Training. Learn to pilot your drone, activate its jammer, and protect the communication tower through a guided, low-threat mission."
               : "Free defense is an endless signal-response simulation. Protect the uplink, intercept hostiles, and survive escalating waves.";
           canvas.setAttribute("aria-label", mode === "level2"
-            ? "Level 2 advanced interference battlefield with moving barriers and hostile breach zones."
+            ? "Level 2 advanced interference battlefield with rotating barriers, electrical zones, and hostile breach zones."
             : mode === "training"
               ? "Level 1 training field. Follow the tutorial, pilot the drone, and protect the communication tower."
               : "Free defense battlefield. Pilot the drone and protect the communication tower.");
@@ -1715,6 +1719,10 @@
           this.recoveryFlash = 0;
           this.screenShake = 0;
           this.barrierHitCooldown = 0;
+          this.electricalZoneWarningCycles = {};
+          this.electricalZoneHitCooldowns = {};
+          this.assaultWarningTimer = 0;
+          this.nextAssaultAt = 12;
           this.wave = 1;
           this.waveCount = 0;
           this.waveTarget = this.trainingMode ? this.trainingGoal : 8;
@@ -1748,7 +1756,7 @@
           liveBadge.textContent = mode === "level2" ? "LEVEL 2" : "ENGAGED";
           uplinkText.textContent = "PROTECTED";
           if (mode === "level2") {
-            this.showPowerupNotice("WATCH BREACH LANES · AVOID MOBILE GATES", COLORS.red);
+            this.showPowerupNotice("WATCH BREACH LANES · AVOID ROTATING GATES", COLORS.red);
           }
           if (this.trainingMode) {
             this.setTrainingStep(1);
@@ -1983,33 +1991,92 @@
         movingBarrierLayout() {
           return [
             {
-              orientation: "horizontal",
               x: this.width * (0.5 + Math.sin(this.elapsed * 0.72) * 0.17),
               y: this.height * 0.59,
               length: this.width * 0.42,
               thickness: 9,
+              angle: Math.sin(this.elapsed * 0.66) * 0.58,
               color: COLORS.red
             },
             {
-              orientation: "vertical",
               x: this.width * (0.5 + Math.sin(this.elapsed * 0.56 + 1.7) * 0.24),
               y: this.height * 0.78,
               length: this.height * 0.16,
               thickness: 9,
+              angle: Math.PI / 2 + Math.sin(this.elapsed * 0.54 + 1.7) * 0.52,
               color: COLORS.purple
             }
           ];
+        }
+
+        electricalZoneLayout() {
+          const radius = Math.min(this.width * 0.075, this.height * 0.052);
+          return [
+            { id: "arc-a", label: "ARC FIELD A", x: this.width * 0.28, y: this.height * 0.7, radius, phase: 0, color: COLORS.teal },
+            { id: "arc-b", label: "ARC FIELD B", x: this.width * 0.72, y: this.height * 0.7, radius, phase: 2.9, color: COLORS.purple }
+          ];
+        }
+
+        electricalZoneStatus(zone) {
+          const period = 5.8;
+          const warningDuration = 1.2;
+          const activeDuration = 1.6;
+          const phase = (this.elapsed + zone.phase) % period;
+          return {
+            phase,
+            warning: phase < warningDuration,
+            active: phase >= warningDuration && phase < warningDuration + activeDuration
+          };
+        }
+
+        distanceToSegment(x, y, x1, y1, x2, y2) {
+          const dx = x2 - x1;
+          const dy = y2 - y1;
+          const lengthSquared = Math.max(1, dx * dx + dy * dy);
+          const projection = clamp(((x - x1) * dx + (y - y1) * dy) / lengthSquared, 0, 1);
+          return Math.hypot(x - (x1 + dx * projection), y - (y1 + dy * projection));
+        }
+
+        updateElectricalZones(dt) {
+          const period = 5.8;
+          const warningCycles = this.electricalZoneWarningCycles;
+          const cooldowns = this.electricalZoneHitCooldowns;
+          this.electricalZoneLayout().forEach((zone, index) => {
+            const status = this.electricalZoneStatus(zone);
+            const cycle = Math.floor((this.elapsed + zone.phase) / period);
+            if (status.warning && warningCycles[zone.id] !== cycle) {
+              warningCycles[zone.id] = cycle;
+              this.showPowerupNotice(`ARC FIELD ${index + 1} CHARGING · MOVE CLEAR`, zone.color);
+            }
+            cooldowns[zone.id] = Math.max(0, (cooldowns[zone.id] || 0) - dt);
+            if (!status.active || cooldowns[zone.id] > 0 ||
+              this.drone.invulnerability > 0 ||
+              Math.hypot(this.drone.x - zone.x, this.drone.y - zone.y) > zone.radius + this.drone.radius) return;
+
+            cooldowns[zone.id] = 1.2;
+            this.addWaveEffect(zone.x, zone.y, zone.radius + 22, zone.color, 0.34);
+            this.burst(zone.x, zone.y, zone.color, 10);
+            if (this.drone.shieldActive) {
+              this.drone.consumeShieldEnergy(16, this);
+              audio.playEffect("collision", 0.5);
+            } else {
+              this.drone.invulnerability = 1.15;
+              this.damageDrone(14);
+            }
+          });
         }
 
         updateAdvancedBarriers(dt) {
           this.barrierHitCooldown = Math.max(0, this.barrierHitCooldown - dt);
           if (this.barrierHitCooldown > 0 || this.drone.invulnerability > 0) return;
           const radius = this.drone.radius + 5;
-          const barrier = this.movingBarrierLayout().find((item) => item.orientation === "horizontal"
-            ? Math.abs(this.drone.y - item.y) <= radius + item.thickness / 2 &&
-              Math.abs(this.drone.x - item.x) <= item.length / 2 + radius
-            : Math.abs(this.drone.x - item.x) <= radius + item.thickness / 2 &&
-              Math.abs(this.drone.y - item.y) <= item.length / 2 + radius);
+          const barrier = this.movingBarrierLayout().find((item) => {
+            const halfX = Math.cos(item.angle) * item.length / 2;
+            const halfY = Math.sin(item.angle) * item.length / 2;
+            return this.distanceToSegment(this.drone.x, this.drone.y,
+              item.x - halfX, item.y - halfY, item.x + halfX, item.y + halfY) <=
+              radius + item.thickness / 2;
+          });
           if (!barrier) return;
 
           this.barrierHitCooldown = 1.15;
@@ -2024,11 +2091,31 @@
           }
         }
 
-        spawnEnemy() {
+        updateLevel2Assault(dt) {
+          if (this.assaultWarningTimer <= 0) {
+            if (this.elapsed < this.nextAssaultAt) return false;
+            this.assaultWarningTimer = 1.3;
+            this.nextAssaultAt = this.elapsed + 18;
+            this.showPowerupNotice("MULTI-HOSTILE ASSAULT INBOUND · MOVE", COLORS.red);
+          }
+          this.assaultWarningTimer = Math.max(0, this.assaultWarningTimer - dt);
+          if (this.assaultWarningTimer === 0) {
+            this.spawnEnemy(0);
+            this.spawnEnemy(1);
+            this.nextAssaultAt = Math.max(this.nextAssaultAt, this.elapsed + 18);
+            this.spawnTimer = Math.max(this.spawnTimer, 0.65);
+            this.screenShake = Math.max(this.screenShake, 1.2);
+          }
+          return true;
+        }
+
+        spawnEnemy(zoneIndex = null) {
           const margin = 28;
           const zones = this.enemyZones();
-          const useBreachLane = this.mode === "level2" && Math.random() < 0.76;
-          const lane = zones[Math.floor(Math.random() * zones.length)];
+          const forcedLane = Number.isInteger(zoneIndex) && zoneIndex >= 0;
+          const useBreachLane = this.mode === "level2" && (forcedLane || Math.random() < 0.76);
+          const lane = forcedLane ? zones[zoneIndex % zones.length]
+            : zones[Math.floor(Math.random() * zones.length)];
           const x = useBreachLane
             ? random(Math.max(margin, lane.left), Math.min(this.width - margin, lane.right))
             : random(margin, Math.max(margin + 1, this.width - margin));
@@ -2044,10 +2131,12 @@
             heavy: { radius: 12, collisionRadius: 14, minSpeed: 54, maxSpeed: 76, health: 2, damage: 30, score: 25, shieldCost: 26, color: COLORS.blue }
           };
           const spec = specs[type];
-          const sweep = random(this.width * 0.12, this.width * 0.24);
-          const pattern = patterns[Math.floor(Math.random() * patterns.length)];
           const advanced = this.mode === "level2";
-          const speedBoost = advanced ? 1.14 : 1;
+          const sweep = random(this.width * 0.12, this.width * 0.24) *
+            (advanced && type === "drone" ? 1.2 : 1);
+          const pattern = advanced && type === "drone" && Math.random() < 0.72
+            ? "zigzag" : patterns[Math.floor(Math.random() * patterns.length)];
+          const speedBoost = advanced ? type === "wave" ? 1.32 : 1.14 : 1;
           const maxHealth = Math.min(4, spec.health + Math.floor((this.wave - 1) / 3) +
             (advanced && type === "heavy" ? 1 : 0));
           this.enemies.push({
@@ -2057,7 +2146,9 @@
             speed: (random(spec.minSpeed, spec.maxSpeed) + Math.min(24, (this.wave - 1) * 4)) * speedBoost,
             phase: random(0, Math.PI * 2),
             sweep,
-            waveHalfWidth: type === "wave" ? clamp(random(this.width * 0.08, this.width * 0.14), 35, 140) : 0,
+            waveHalfWidth: type === "wave"
+              ? clamp(random(this.width * 0.08, this.width * 0.14) * (advanced ? 1.18 : 1), 35, advanced ? 168 : 140)
+              : 0,
             health: maxHealth,
             maxHealth,
             damage: Math.ceil(spec.damage * (advanced ? 1.12 : 1)),
@@ -2069,7 +2160,8 @@
             type,
             pattern,
             curveOffset: random(-1, 1) * Math.min(this.width * 0.12, sweep * 0.75),
-            patternFrequency: random(4.5, 8),
+            patternFrequency: advanced && type === "drone" && pattern === "zigzag"
+              ? random(6.5, 9.5) : random(4.5, 8),
             turnTimer: random(0.12, 0.3),
             wanderGoal: random(-1, 1),
             wanderOffset: 0,
@@ -2344,6 +2436,10 @@
             this.waveCount = 0;
             this.waveTarget = 8 + (this.wave - 1) * 2;
             this.burst(this.width / 2, this.height * 0.32, COLORS.lime, 24);
+            if (this.mode === "level2") {
+              this.assaultWarningTimer = 1.3;
+              this.showPowerupNotice("DUAL-LANE ASSAULT INBOUND · PREPARE", COLORS.red);
+            }
           }
         }
 
@@ -2374,19 +2470,23 @@
           this.updatePowerupTimers(dt);
           this.drone.update(dt, this);
           if (this.mode === "level2") {
+            this.updateElectricalZones(dt);
             this.updateAdvancedBarriers(dt);
             if (this.state !== "playing") return;
           }
           if (this.trainingMode) {
             this.updateTraining(dt);
           } else {
-            this.spawnTimer -= dt;
-            if (this.spawnTimer <= 0) {
-              this.spawnEnemy();
-              const advanced = this.mode === "level2";
-              const interval = random(advanced ? 0.58 : 0.72, advanced ? 1.02 : 1.25);
-              this.spawnTimer = Math.max(advanced ? 0.28 : 0.34,
-                interval - (this.wave - 1) * (advanced ? 0.065 : 0.055));
+            const assaultWarning = this.mode === "level2" && this.updateLevel2Assault(dt);
+            if (!assaultWarning) {
+              this.spawnTimer -= dt;
+              if (this.spawnTimer <= 0) {
+                this.spawnEnemy();
+                const advanced = this.mode === "level2";
+                const interval = random(advanced ? 0.58 : 0.72, advanced ? 1.02 : 1.25);
+                this.spawnTimer = Math.max(advanced ? 0.28 : 0.34,
+                  interval - (this.wave - 1) * (advanced ? 0.065 : 0.055));
+              }
             }
             this.updatePowerups(dt);
           }
@@ -2686,6 +2786,46 @@
           ctx.restore();
         }
 
+        drawElectricalZones(time) {
+          this.electricalZoneLayout().forEach((zone) => {
+            const status = this.electricalZoneStatus(zone);
+            const color = status.active ? COLORS.red : status.warning ? COLORS.amber : zone.color;
+            const pulse = 0.8 + Math.sin(time * 5 + zone.phase) * 0.2;
+            ctx.save();
+            ctx.translate(zone.x, zone.y);
+            ctx.globalAlpha = status.active ? 0.24 : status.warning ? 0.15 : 0.08;
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(0, 0, zone.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = status.active ? 0.92 : status.warning ? 0.76 : 0.4;
+            ctx.strokeStyle = color;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = status.active ? 18 : 10;
+            ctx.lineWidth = status.active ? 2 : 1;
+            ctx.setLineDash(status.active ? [5, 4] : status.warning ? [3, 5] : [2, 8]);
+            ctx.lineDashOffset = -time * 13;
+            ctx.beginPath();
+            ctx.arc(0, 0, zone.radius * (status.active ? pulse : 0.88), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            for (let arc = 0; arc < 4; arc++) {
+              const start = time * (status.active ? 2 : 0.7) + arc * Math.PI / 2;
+              ctx.globalAlpha = status.active ? 0.82 : status.warning ? 0.48 : 0.22;
+              ctx.beginPath();
+              ctx.arc(0, 0, zone.radius * 0.66, start, start + Math.PI * 0.3);
+              ctx.stroke();
+            }
+            ctx.globalAlpha = status.active ? 0.95 : status.warning ? 0.8 : 0.58;
+            ctx.font = "7px Consolas, monospace";
+            ctx.textAlign = "center";
+            ctx.fillStyle = color;
+            ctx.shadowBlur = 7;
+            ctx.fillText(status.active ? "ARC ACTIVE" : status.warning ? "CHARGING" : zone.label, 0, zone.radius + 12);
+            ctx.restore();
+          });
+        }
+
         drawAdvancedBattlefield(time) {
           const zones = this.enemyZones();
           const zoneTop = this.height * 0.1;
@@ -2713,6 +2853,26 @@
             ctx.fillText(zone.label, (zone.left + zone.right) / 2, zoneTop + 12);
           });
           ctx.restore();
+
+          this.drawElectricalZones(time);
+          if (this.assaultWarningTimer > 0) {
+            ctx.save();
+            const bannerY = this.height * 0.22;
+            const bannerWidth = Math.min(this.width * 0.72, 300);
+            ctx.globalAlpha = 0.88;
+            ctx.fillStyle = "rgba(25, 7, 25, .82)";
+            ctx.strokeStyle = COLORS.red;
+            ctx.shadowColor = COLORS.red;
+            ctx.shadowBlur = 14;
+            ctx.lineWidth = 1;
+            ctx.fillRect(this.width / 2 - bannerWidth / 2, bannerY - 12, bannerWidth, 24);
+            ctx.strokeRect(this.width / 2 - bannerWidth / 2, bannerY - 12, bannerWidth, 24);
+            ctx.fillStyle = "#ffdce2";
+            ctx.font = "8px Consolas, monospace";
+            ctx.textAlign = "center";
+            ctx.fillText(`DUAL-LANE ASSAULT IN ${this.assaultWarningTimer.toFixed(1)}s`, this.width / 2, bannerY + 3);
+            ctx.restore();
+          }
 
           const nodes = [
             [0.06, 0.16], [0.24, 0.23], [0.41, 0.12], [0.59, 0.18], [0.78, 0.11], [0.96, 0.21],
@@ -2822,7 +2982,7 @@
           this.movingBarrierLayout().forEach((barrier, index) => {
             ctx.save();
             ctx.translate(barrier.x, barrier.y);
-            if (barrier.orientation === "vertical") ctx.rotate(Math.PI / 2);
+            ctx.rotate(barrier.angle);
             ctx.lineCap = "round";
             ctx.globalAlpha = 0.22;
             ctx.strokeStyle = barrier.color;
@@ -2853,7 +3013,7 @@
             ctx.globalAlpha = 0.7;
             ctx.font = "6px Consolas, monospace";
             ctx.textAlign = "center";
-            ctx.fillText(`MOBILE GATE ${index + 1}`, 0, -8);
+            ctx.fillText(`ROTATING GATE ${index + 1}`, 0, -8);
             ctx.restore();
           });
         }
