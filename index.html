@@ -101,6 +101,10 @@
     }
     .icon-button:hover { color: var(--teal); border-color: var(--teal); }
     .icon-button svg { width: 17px; height: 17px; }
+    .icon-button.muted { color: #ff9aa6; border-color: rgba(255, 101, 115, .45); }
+    .icon-button .mute-slash { display: none; }
+    .icon-button.muted .sound-wave { display: none; }
+    .icon-button.muted .mute-slash { display: block; }
 
     .intro {
       display: flex;
@@ -290,6 +294,28 @@
     .boost-shield { border-color: rgba(84, 233, 255, .45); color: #9af4ff; box-shadow: 0 0 9px rgba(84, 233, 255, .13); }
     .boost-score { border-color: rgba(161, 108, 255, .5); color: #cbb0ff; box-shadow: 0 0 9px rgba(161, 108, 255, .14); }
     .boost-energy { border-color: rgba(169, 139, 255, .5); color: #d0c4ff; box-shadow: 0 0 9px rgba(169, 139, 255, .14); }
+    .audio-status { color: #78e8d0; font: 8px Consolas, "Courier New", monospace; letter-spacing: .08em; }
+    .audio-toggle, .audio-control-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      color: #c4c8e8;
+      font-size: 11px;
+    }
+    .audio-toggle { justify-content: flex-start; margin: 4px 0 13px; }
+    .audio-toggle input { accent-color: var(--teal); }
+    .audio-control { margin: 12px 0; }
+    .audio-control-heading output { color: #b7eeff; font: 10px Consolas, "Courier New", monospace; }
+    .audio-control input[type="range"] {
+      display: block;
+      width: 100%;
+      height: 16px;
+      margin: 6px 0 0;
+      accent-color: var(--teal);
+      cursor: pointer;
+    }
+    .audio-note { margin: 9px 0 0; color: #8186af; font-size: 10px; line-height: 1.5; }
     .cyber-meter {
       position: relative;
       height: 7px;
@@ -378,8 +404,8 @@
     @media (max-width: 480px) {
       .status { padding: 8px; font-size: 8px; }
       .brand-mark { width: 38px; height: 38px; }
-      .topbar { gap: 10px; }
-      .top-actions { gap: 6px; }
+      .topbar { flex-wrap: wrap; gap: 10px; }
+      .top-actions { gap: 6px; margin-left: auto; }
       .arena { min-height: 350px; }
       canvas { min-height: 350px; }
       .sidebar { grid-template-columns: 1fr; }
@@ -405,6 +431,13 @@
       </div>
       <div class="top-actions">
         <div class="status"><span class="status-dot"></span> DEFENSE LINK ACTIVE</div>
+        <button class="icon-button" id="muteButton" type="button" aria-label="Mute audio" aria-pressed="false" title="Mute audio">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 10v4h3l5 4V6l-5 4H4Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+            <path class="sound-wave" d="M15 9a4 4 0 0 1 0 6m2-8a7 7 0 0 1 0 10" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <path class="mute-slash" d="m15 9 5 6m0-6-5 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
+        </button>
         <button class="icon-button" id="pauseButton" aria-label="Pause game" title="Pause (P)" disabled>
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 5v14M15 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
         </button>
@@ -473,6 +506,30 @@
         </section>
 
         <section class="sidebar-card">
+          <div class="section-heading">
+            <h3 class="section-label">Audio settings</h3>
+            <span class="audio-status" id="audioStatus">READY</span>
+          </div>
+          <label class="audio-toggle" for="musicEnabled">
+            <input id="musicEnabled" type="checkbox" checked>
+            <span>Cyber background music</span>
+          </label>
+          <div class="audio-control">
+            <div class="audio-control-heading"><label for="masterVolume">Master volume</label><output id="masterVolumeValue" for="masterVolume">70%</output></div>
+            <input id="masterVolume" type="range" min="0" max="100" step="1" value="70" aria-label="Master volume">
+          </div>
+          <div class="audio-control">
+            <div class="audio-control-heading"><label for="musicVolume">Music volume</label><output id="musicVolumeValue" for="musicVolume">50%</output></div>
+            <input id="musicVolume" type="range" min="0" max="100" step="1" value="50" aria-label="Music volume">
+          </div>
+          <div class="audio-control">
+            <div class="audio-control-heading"><label for="sfxVolume">Sound effects volume</label><output id="sfxVolumeValue" for="sfxVolume">75%</output></div>
+            <input id="sfxVolume" type="range" min="0" max="100" step="1" value="75" aria-label="Sound effects volume">
+          </div>
+          <p class="audio-note">Music plays during a run. Audio preferences are saved on this device.</p>
+        </section>
+
+        <section class="sidebar-card">
           <div class="section-heading"><h3 class="section-label">Controls</h3></div>
           <div class="control-row"><span>Steer drone</span><span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
           <div class="control-row"><span>Arrow controls</span><span class="key-group"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span></div>
@@ -500,6 +557,15 @@
       const overlayHint = document.getElementById("overlayHint");
       const startButton = document.getElementById("startButton");
       const pauseButton = document.getElementById("pauseButton");
+      const muteButton = document.getElementById("muteButton");
+      const musicEnabledInput = document.getElementById("musicEnabled");
+      const masterVolumeInput = document.getElementById("masterVolume");
+      const masterVolumeValue = document.getElementById("masterVolumeValue");
+      const musicVolumeInput = document.getElementById("musicVolume");
+      const musicVolumeValue = document.getElementById("musicVolumeValue");
+      const sfxVolumeInput = document.getElementById("sfxVolume");
+      const sfxVolumeValue = document.getElementById("sfxVolumeValue");
+      const audioStatus = document.getElementById("audioStatus");
       const scoreValue = document.getElementById("scoreValue");
       const bestValue = document.getElementById("bestValue");
       const timerValue = document.getElementById("timerValue");
@@ -543,8 +609,276 @@
         energyRecharge: { label: "ENERGY RECHARGE", color: COLORS.lime, duration: 8 }
       };
       const STORAGE_KEY = "g0465-signal-jammer-best";
+      const AUDIO_STORAGE_KEY = "g0465-signal-jammer-audio";
       const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
       const random = (min, max) => Math.random() * (max - min) + min;
+
+      class AudioManager {
+        constructor() {
+          this.AudioContextType = window.AudioContext || window.webkitAudioContext || null;
+          this.context = null;
+          this.masterGain = null;
+          this.musicBus = null;
+          this.sfxBus = null;
+          this.musicTimer = 0;
+          this.musicStep = 0;
+          this.nextMovementAt = 0;
+          this.lastEffectAt = Object.create(null);
+          this.gamePlaying = false;
+          this.contextError = false;
+          this.audioBlocked = false;
+          this.settings = this.readPreferences();
+          this.updateInterface();
+        }
+
+        readPreferences() {
+          const defaults = {
+            muted: false,
+            musicEnabled: true,
+            masterVolume: 0.7,
+            musicVolume: 0.5,
+            sfxVolume: 0.75
+          };
+          try {
+            const stored = localStorage.getItem(AUDIO_STORAGE_KEY);
+            if (!stored) return defaults;
+            const parsed = JSON.parse(stored);
+            if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+              throw new TypeError("Stored audio preferences must be an object.");
+            }
+            const readVolume = (key) => Number.isFinite(parsed[key])
+              ? clamp(parsed[key], 0, 1)
+              : defaults[key];
+            return {
+              muted: typeof parsed.muted === "boolean" ? parsed.muted : defaults.muted,
+              musicEnabled: typeof parsed.musicEnabled === "boolean" ? parsed.musicEnabled : defaults.musicEnabled,
+              masterVolume: readVolume("masterVolume"),
+              musicVolume: readVolume("musicVolume"),
+              sfxVolume: readVolume("sfxVolume")
+            };
+          } catch (error) {
+            console.warn("Could not read audio preferences; using default audio settings.", error);
+            return defaults;
+          }
+        }
+
+        savePreferences() {
+          try {
+            localStorage.setItem(AUDIO_STORAGE_KEY, JSON.stringify(this.settings));
+          } catch (error) {
+            console.warn("Could not save audio preferences; changes will last for this session.", error);
+          }
+        }
+
+        ensureContext() {
+          if (!this.AudioContextType) {
+            audioStatus.textContent = "NOT SUPPORTED";
+            return false;
+          }
+          if (this.contextError) return false;
+          if (!this.context) {
+            try {
+              const context = new this.AudioContextType();
+              const masterGain = context.createGain();
+              const musicBus = context.createGain();
+              const sfxBus = context.createGain();
+              musicBus.connect(masterGain);
+              sfxBus.connect(masterGain);
+              masterGain.connect(context.destination);
+              this.context = context;
+              this.masterGain = masterGain;
+              this.musicBus = musicBus;
+              this.sfxBus = sfxBus;
+              this.syncLevels();
+            } catch (error) {
+              console.warn("Could not initialize Web Audio; game audio is unavailable.", error);
+              this.contextError = true;
+              audioStatus.textContent = "AUDIO ERROR";
+              return false;
+            }
+          }
+          if (this.context.state === "suspended") {
+            this.context.resume().then(() => {
+              this.audioBlocked = false;
+              this.updateInterface();
+            }).catch((error) => {
+              console.warn("Could not resume Web Audio; check browser audio permissions.", error);
+              this.audioBlocked = true;
+              this.stopMusic();
+              this.updateInterface();
+            });
+          }
+          return true;
+        }
+
+        syncLevels() {
+          if (!this.context) return;
+          const now = this.context.currentTime;
+          this.masterGain.gain.setTargetAtTime(
+            this.settings.muted ? 0 : this.settings.masterVolume, now, 0.025
+          );
+          this.musicBus.gain.setTargetAtTime(
+            this.gamePlaying && this.settings.musicEnabled && !this.settings.muted
+              ? this.settings.musicVolume : 0,
+            now, 0.045
+          );
+          this.sfxBus.gain.setTargetAtTime(this.settings.sfxVolume, now, 0.025);
+        }
+
+        updateInterface() {
+          musicEnabledInput.checked = this.settings.musicEnabled;
+          masterVolumeInput.value = String(Math.round(this.settings.masterVolume * 100));
+          masterVolumeValue.value = `${masterVolumeInput.value}%`;
+          musicVolumeInput.value = String(Math.round(this.settings.musicVolume * 100));
+          musicVolumeValue.value = `${musicVolumeInput.value}%`;
+          sfxVolumeInput.value = String(Math.round(this.settings.sfxVolume * 100));
+          sfxVolumeValue.value = `${sfxVolumeInput.value}%`;
+          muteButton.classList.toggle("muted", this.settings.muted);
+          muteButton.setAttribute("aria-pressed", String(this.settings.muted));
+          muteButton.setAttribute("aria-label", this.settings.muted ? "Unmute audio" : "Mute audio");
+          muteButton.title = this.settings.muted ? "Unmute audio" : "Mute audio";
+          const supported = Boolean(this.AudioContextType);
+          const available = supported && !this.contextError;
+          muteButton.disabled = !available;
+          musicEnabledInput.disabled = !available;
+          masterVolumeInput.disabled = !available;
+          musicVolumeInput.disabled = !available;
+          sfxVolumeInput.disabled = !available;
+          audioStatus.textContent = !supported ? "NOT SUPPORTED"
+            : this.contextError ? "AUDIO ERROR"
+              : this.audioBlocked ? "AUDIO BLOCKED"
+            : this.settings.muted ? "MUTED"
+              : this.gamePlaying && this.settings.masterVolume === 0 ? "SILENT"
+                : this.gamePlaying ? "AUDIO ACTIVE" : "READY";
+        }
+
+        setGameActive(active) {
+          this.gamePlaying = active;
+          if (active) this.ensureContext();
+          this.syncLevels();
+          if (active && this.settings.musicEnabled && !this.settings.muted) {
+            this.startMusic();
+          } else {
+            this.stopMusic();
+          }
+          this.updateInterface();
+        }
+
+        setMuted(muted) {
+          this.settings.muted = muted;
+          this.savePreferences();
+          this.syncLevels();
+          if (muted) this.stopMusic();
+          else if (this.gamePlaying) {
+            this.ensureContext();
+            if (this.settings.musicEnabled) this.startMusic();
+          }
+          this.updateInterface();
+        }
+
+        setMusicEnabled(enabled) {
+          this.settings.musicEnabled = enabled;
+          this.savePreferences();
+          if (this.gamePlaying && !this.settings.muted) this.ensureContext();
+          this.syncLevels();
+          if (enabled && this.gamePlaying && !this.settings.muted) this.startMusic();
+          else this.stopMusic();
+          this.updateInterface();
+        }
+
+        setVolume(name, value, output) {
+          this.settings[name] = clamp(value, 0, 1);
+          output.value = `${Math.round(this.settings[name] * 100)}%`;
+          this.savePreferences();
+          this.syncLevels();
+          if (this.gamePlaying && (this.settings.masterVolume === 0 || this.settings.musicVolume === 0)) {
+            this.stopMusic();
+          } else if (this.gamePlaying && this.settings.musicEnabled && !this.settings.muted) {
+            this.startMusic();
+          }
+        }
+
+        startMusic() {
+          if (this.musicTimer || !this.gamePlaying || !this.settings.musicEnabled || this.settings.muted ||
+            this.settings.masterVolume === 0 || this.settings.musicVolume === 0) return;
+          if (!this.ensureContext()) return;
+          this.musicStep = 0;
+          const roots = [55, 49, 65.41, 58.27];
+          const sequence = [4, 5, 3, 6, 4, 2.5, 3, 5];
+          const playStep = () => {
+            if (!this.gamePlaying || !this.settings.musicEnabled || this.settings.muted || !this.context) return;
+            const step = this.musicStep;
+            const root = roots[Math.floor(step / 8) % roots.length];
+            this.playTone(root * sequence[step % sequence.length], 0.46, 0.1, "sine", this.musicBus);
+            if (step % 4 === 0) this.playTone(root, 1.45, 0.045, "triangle", this.musicBus);
+            this.musicStep++;
+          };
+          playStep();
+          this.musicTimer = window.setInterval(playStep, 470);
+        }
+
+        stopMusic() {
+          if (this.musicTimer) window.clearInterval(this.musicTimer);
+          this.musicTimer = 0;
+        }
+
+        playTone(frequency, duration, peak, type, bus, endFrequency = 0, delay = 0) {
+          if (!this.context || !bus) return;
+          const startAt = this.context.currentTime + delay;
+          const oscillator = this.context.createOscillator();
+          const envelope = this.context.createGain();
+          oscillator.type = type;
+          oscillator.frequency.setValueAtTime(frequency, startAt);
+          if (endFrequency > 0) {
+            oscillator.frequency.exponentialRampToValueAtTime(endFrequency, startAt + duration);
+          }
+          envelope.gain.setValueAtTime(0.0001, startAt);
+          envelope.gain.linearRampToValueAtTime(peak, startAt + Math.min(0.025, duration * 0.22));
+          envelope.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+          oscillator.connect(envelope);
+          envelope.connect(bus);
+          oscillator.addEventListener("ended", () => {
+            oscillator.disconnect();
+            envelope.disconnect();
+          }, { once: true });
+          oscillator.start(startAt);
+          oscillator.stop(startAt + duration + 0.01);
+        }
+
+        playEffect(name, intensity = 1) {
+          if (!this.context || this.settings.muted || this.settings.masterVolume === 0 || this.settings.sfxVolume === 0) return;
+          const now = this.context.currentTime;
+          const cooldown = name === "explosion" ? 0.09
+            : name === "attackHit" ? 0.06
+              : name === "collision" ? 0.12 : 0;
+          if (cooldown && now - (this.lastEffectAt[name] || -Infinity) < cooldown) return;
+          this.lastEffectAt[name] = now;
+          const notes = {
+            jammer: [[210, 0.2, 0.09, "sine", 440, 0], [440, 0.24, 0.075, "sine", 880, 0.055]],
+            attack: [[310, 0.14, 0.085, "sawtooth", 720, 0]],
+            attackHit: [[560, 0.12, 0.065, "triangle", 250, 0]],
+            collision: [[180, 0.22, 0.12, "sawtooth", 72, 0], [92, 0.26, 0.065, "sine", 48, 0.035]],
+            explosion: [[105, 0.42, 0.14, "sine", 42, 0], [310, 0.2, 0.045, "triangle", 95, 0.018]],
+            movement: [[125, 0.16, 0.025, "triangle", 82, 0]]
+          }[name];
+          if (!notes) return;
+          notes.forEach(([frequency, duration, peak, type, endFrequency, delay]) => {
+            this.playTone(frequency, duration, peak * clamp(intensity, 0.35, 1.35),
+              type, this.sfxBus, endFrequency, delay);
+          });
+        }
+
+        updateMovement(speed) {
+          if (!this.gamePlaying || speed < 55 || !this.context || this.settings.muted ||
+            this.settings.masterVolume === 0 || this.settings.sfxVolume === 0) return;
+          const now = this.context.currentTime;
+          if (now < this.nextMovementAt) return;
+          this.playEffect("movement", Math.min(1, speed / 240));
+          this.nextMovementAt = now + 0.48;
+        }
+      }
+
+      const audio = new AudioManager();
 
       class PlayerDrone {
         constructor() {
@@ -632,6 +966,7 @@
           game.screenShake = Math.max(game.screenShake, 1.2);
           game.addWaveEffect(this.x, this.y, 52, COLORS.teal, 0.24);
           game.burst(this.x, this.y, COLORS.teal, 7);
+          audio.playEffect("attack");
           return true;
         }
 
@@ -672,6 +1007,7 @@
           }
           this.x += this.velocityX * dt;
           this.y += this.velocityY * dt;
+          audio.updateMovement(Math.hypot(this.velocityX, this.velocityY));
           const minX = this.radius + 10;
           const maxX = game.width - this.radius - 10;
           const minY = 54;
@@ -728,6 +1064,7 @@
             this.shieldCooldown === 0 && this.energy > 0;
           if (this.shieldActive) {
             if (!wasShieldActive) {
+              audio.playEffect("jammer");
               game.addWaveEffect(this.x, this.y, 104, COLORS.teal, 0.58, true);
             }
             const drainRate = game.activePowerups.shieldBoost > 0 ? 12 : 24;
@@ -1044,6 +1381,7 @@
           this.keys.shield = false;
           this.pointerTarget = null;
           this.drone.reset(this.width, this.height);
+          audio.setGameActive(true);
           overlay.classList.add("hidden");
           startButton.blur();
           pauseButton.disabled = false;
@@ -1055,6 +1393,7 @@
         pause() {
           if (this.state === "playing") {
             this.state = "paused";
+            audio.setGameActive(false);
             this.keys.shield = false;
             this.drone.shieldActive = false;
             this.drone.dashTimer = 0;
@@ -1066,6 +1405,7 @@
             this.updateHud();
           } else if (this.state === "paused") {
             this.state = "playing";
+            audio.setGameActive(true);
             overlay.classList.add("hidden");
             liveBadge.textContent = "ENGAGED";
             uplinkText.textContent = "PROTECTED";
@@ -1084,6 +1424,7 @@
 
         end(reason = "signal") {
           this.state = "over";
+          audio.setGameActive(false);
           this.keys.shield = false;
           this.drone.shieldActive = false;
           this.drone.dashTimer = 0;
@@ -1297,6 +1638,7 @@
         }
 
         createExplosion(x, y, color, maxRadius) {
+          audio.playEffect("explosion");
           if (this.explosions.length >= 24) this.explosions.shift();
           this.explosions.push({
             x, y, color, maxRadius, life: 0.44, duration: 0.44,
@@ -1324,6 +1666,7 @@
         }
 
         damageSignal(x, y, amount = 20) {
+          audio.playEffect("collision", amount / 30);
           this.signalIntegrity = Math.max(0, this.signalIntegrity - amount);
           this.screenShake = Math.max(this.screenShake, Math.min(5, amount * 0.15));
           this.lastSignalDamage = this.elapsed;
@@ -1336,6 +1679,7 @@
         }
 
         damageDrone(amount) {
+          audio.playEffect("collision", amount / 30);
           this.drone.health = Math.max(0, this.drone.health - amount);
           this.screenShake = Math.max(this.screenShake, Math.min(5, amount * 0.15));
           this.createExplosion(this.drone.x, this.drone.y, COLORS.red, 42 + amount * 0.35);
@@ -1389,6 +1733,7 @@
         }
 
         damageEnemy(enemy) {
+          audio.playEffect("attackHit", enemy.type === "heavy" ? 1.2 : 0.9);
           enemy.health = Math.max(0, enemy.health - 1);
           if (enemy.health > 0) {
             this.burst(enemy.x, enemy.y, enemy.color, 8);
@@ -1470,6 +1815,7 @@
                 this.damageDrone(enemy.damage);
                 if (this.state !== "playing") break;
               } else {
+                audio.playEffect("collision", 0.55);
                 this.burst(enemy.x, enemy.y, COLORS.red, 14);
               }
             }
@@ -2251,6 +2597,17 @@
       }
 
       const game = new Game();
+      muteButton.addEventListener("click", () => audio.setMuted(!audio.settings.muted));
+      musicEnabledInput.addEventListener("change", () => audio.setMusicEnabled(musicEnabledInput.checked));
+      masterVolumeInput.addEventListener("input", () => {
+        audio.setVolume("masterVolume", Number(masterVolumeInput.value) / 100, masterVolumeValue);
+      });
+      musicVolumeInput.addEventListener("input", () => {
+        audio.setVolume("musicVolume", Number(musicVolumeInput.value) / 100, musicVolumeValue);
+      });
+      sfxVolumeInput.addEventListener("input", () => {
+        audio.setVolume("sfxVolume", Number(sfxVolumeInput.value) / 100, sfxVolumeValue);
+      });
       const setKey = (key, isDown) => {
         if (key === "ArrowLeft" || key.toLowerCase() === "a") game.keys.left = isDown;
         if (key === "ArrowRight" || key.toLowerCase() === "d") game.keys.right = isDown;
