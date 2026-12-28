@@ -3,21 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#071014">
+  <meta name="theme-color" content="#08091b">
   <title>G0465 // Signal Jammer</title>
   <style>
     :root {
       color-scheme: dark;
-      --bg: #071014;
-      --panel: #0c191d;
-      --panel-2: #102126;
-      --line: #1d383d;
-      --muted: #789196;
-      --text: #e4f2ee;
-      --teal: #58f0c1;
-      --lime: #cdfa75;
+      --bg: #08091b;
+      --panel: #0d1025;
+      --panel-2: #131633;
+      --line: #292a53;
+      --muted: #8589b6;
+      --text: #e8eaff;
+      --teal: #54e9ff;
+      --lime: #a98bff;
       --red: #ff6573;
-      --amber: #ffcf70;
+      --amber: #7d8cff;
       font-family: "Segoe UI", "Helvetica Neue", sans-serif;
     }
 
@@ -29,7 +29,8 @@
       margin: 0;
       color: var(--text);
       background:
-        radial-gradient(ellipse at 48% -15%, rgba(35, 91, 83, .28), transparent 55%),
+        radial-gradient(ellipse at 18% -12%, rgba(46, 74, 205, .24), transparent 48%),
+        radial-gradient(ellipse at 88% 12%, rgba(132, 53, 222, .18), transparent 42%),
         var(--bg);
     }
 
@@ -58,10 +59,10 @@
       display: grid;
       place-items: center;
       color: var(--teal);
-      border: 1px solid rgba(88, 240, 193, .45);
+      border: 1px solid rgba(84, 233, 255, .45);
       border-radius: 12px;
-      background: rgba(88, 240, 193, .08);
-      box-shadow: inset 0 0 18px rgba(88, 240, 193, .08);
+      background: rgba(84, 233, 255, .08);
+      box-shadow: inset 0 0 18px rgba(84, 233, 255, .08), 0 0 24px rgba(84, 233, 255, .07);
     }
     .brand-mark svg { width: 24px; height: 24px; }
     .eyebrow, .label, .section-label, .status, .tag {
@@ -79,7 +80,7 @@
       padding: 9px 11px;
       border: 1px solid var(--line);
       border-radius: 8px;
-      color: #a7bfba;
+      color: #b3b8dc;
       font-size: 10px;
       white-space: nowrap;
     }
@@ -93,8 +94,8 @@
       display: grid; place-items: center;
       border: 1px solid var(--line);
       border-radius: 9px;
-      color: #a7bfba;
-      background: var(--panel);
+      color: #b3b8dc;
+      background: rgba(13, 16, 37, .88);
       cursor: pointer;
       transition: border-color .2s, color .2s, background .2s;
     }
@@ -109,15 +110,15 @@
       padding: 4px 1px 0;
     }
     .intro h2 { margin: 0 0 7px; font-size: clamp(21px, 3vw, 30px); letter-spacing: -.025em; }
-    .intro p { max-width: 650px; margin: 0; color: #8ca3a2; font-size: 13px; line-height: 1.65; }
+    .intro p { max-width: 650px; margin: 0; color: #a0a5cc; font-size: 13px; line-height: 1.65; }
     .tag {
-      color: #9db8b1;
+      color: #b7b2e3;
       font-size: 10px;
       white-space: nowrap;
       padding: 8px 10px;
       border: 1px solid var(--line);
       border-radius: 6px;
-      background: rgba(12, 25, 29, .75);
+      background: rgba(15, 15, 43, .8);
     }
 
     .game-layout {
@@ -131,12 +132,12 @@
       overflow: hidden;
       border: 1px solid var(--line);
       border-radius: 12px;
-      background: var(--panel);
+      background: linear-gradient(145deg, rgba(12, 16, 40, .9), rgba(17, 15, 43, .92));
     }
     .arena {
       position: relative;
       min-height: 430px;
-      box-shadow: 0 14px 50px rgba(0, 0, 0, .22);
+      box-shadow: 0 14px 50px rgba(0, 0, 0, .28), 0 0 34px rgba(72, 81, 219, .08), inset 0 0 55px rgba(83, 82, 214, .045);
     }
     .arena-topline {
       position: absolute;
@@ -148,12 +149,12 @@
       pointer-events: none;
     }
     .arena-readout {
-      color: #789196;
+      color: #9699c5;
       font: 10px Consolas, "Courier New", monospace;
       letter-spacing: .1em;
       text-transform: uppercase;
     }
-    .arena-readout strong { color: #b8d3ca; font-weight: 500; }
+    .arena-readout strong { color: #a9eaff; font-weight: 500; }
     canvas {
       display: block;
       width: 100%;
@@ -167,7 +168,7 @@
       inset: 0;
       pointer-events: none;
       opacity: .13;
-      background: repeating-linear-gradient(to bottom, transparent 0, transparent 3px, rgba(106, 201, 173, .1) 4px);
+      background: repeating-linear-gradient(to bottom, transparent 0, transparent 3px, rgba(133, 155, 255, .11) 4px);
       mix-blend-mode: screen;
     }
     .overlay {
@@ -177,7 +178,7 @@
       display: grid;
       place-items: center;
       padding: 24px;
-      background: rgba(5, 14, 17, .72);
+      background: rgba(5, 7, 22, .72);
       backdrop-filter: blur(5px);
       transition: opacity .2s, visibility .2s;
     }
@@ -186,27 +187,27 @@
       width: min(420px, 100%);
       text-align: center;
       padding: 30px 28px;
-      border: 1px solid rgba(88, 240, 193, .25);
+      border: 1px solid rgba(84, 233, 255, .25);
       border-radius: 12px;
-      background: rgba(9, 23, 26, .95);
-      box-shadow: 0 18px 60px rgba(0, 0, 0, .4), inset 0 0 40px rgba(44, 153, 125, .05);
+      background: rgba(11, 13, 34, .96);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .48), inset 0 0 40px rgba(90, 87, 255, .08), 0 0 35px rgba(85, 91, 242, .1);
     }
     .overlay-icon {
       width: 52px; height: 52px;
       margin: 0 auto 15px;
       display: grid; place-items: center;
       color: var(--teal);
-      border: 1px solid rgba(88, 240, 193, .35);
+      border: 1px solid rgba(84, 233, 255, .35);
       border-radius: 15px;
-      background: rgba(88, 240, 193, .08);
+      background: rgba(84, 233, 255, .08);
     }
     .overlay-icon svg { width: 28px; height: 28px; }
     .overlay-card h3 { margin: 0 0 9px; font-size: 23px; }
-    .overlay-card p { margin: 0 auto 20px; max-width: 330px; color: #95aaa7; font-size: 13px; line-height: 1.65; }
+    .overlay-card p { margin: 0 auto 20px; max-width: 330px; color: #a4a8cc; font-size: 13px; line-height: 1.65; }
     .primary-button {
       min-width: 160px;
       padding: 11px 17px;
-      color: #062019;
+      color: #090b23;
       border: 0;
       border-radius: 7px;
       background: var(--teal);
@@ -215,59 +216,59 @@
       transition: transform .18s, filter .18s;
     }
     .primary-button:hover { filter: brightness(1.08); transform: translateY(-1px); }
-    .overlay-hint { display: block; margin-top: 13px; color: #637b7c; font: 10px Consolas, "Courier New", monospace; }
+    .overlay-hint { display: block; margin-top: 13px; color: #8286b2; font: 10px Consolas, "Courier New", monospace; }
 
     .sidebar { display: flex; flex-direction: column; gap: 12px; }
     .sidebar-card { padding: 17px; }
     .section-heading { justify-content: space-between; margin-bottom: 15px; }
-    .section-label { margin: 0; color: #8da6a2; font-size: 10px; }
+    .section-label { margin: 0; color: #a6a8d1; font-size: 10px; }
     .live-badge {
       padding: 4px 6px;
-      color: #78ebbd;
-      border: 1px solid rgba(88, 240, 193, .2);
+      color: #7eeaff;
+      border: 1px solid rgba(84, 233, 255, .2);
       border-radius: 4px;
-      background: rgba(88, 240, 193, .07);
+      background: rgba(84, 233, 255, .07);
       font: 9px Consolas, "Courier New", monospace;
       letter-spacing: .08em;
     }
     .score-value { margin: 0; color: var(--teal); font: 34px Consolas, "Courier New", monospace; letter-spacing: -.05em; }
-    .score-caption { margin: 4px 0 0; color: #6f8887; font-size: 11px; }
+    .score-caption { margin: 4px 0 0; color: #8589b6; font-size: 11px; }
     .divider { height: 1px; margin: 16px 0; background: var(--line); }
     .hud-row { justify-content: space-between; gap: 12px; margin: 12px 0; }
-    .hud-row .label { color: #7e9795; font-size: 9px; letter-spacing: .1em; }
-    .hud-row .value { color: #d3e5df; font: 12px Consolas, "Courier New", monospace; }
+    .hud-row .label { color: #8e92bd; font-size: 9px; letter-spacing: .1em; }
+    .hud-row .value { color: #d8dcf5; font: 12px Consolas, "Courier New", monospace; }
     .integrity { display: flex; gap: 5px; margin-top: 9px; }
-    .integrity span { flex: 1; height: 5px; border-radius: 5px; background: #193137; transition: background .2s, box-shadow .2s; }
-    .integrity span.active { background: var(--teal); box-shadow: 0 0 8px rgba(88, 240, 193, .4); }
+    .integrity span { flex: 1; height: 5px; border-radius: 5px; background: #242747; transition: background .2s, box-shadow .2s; }
+    .integrity span.active { background: var(--teal); box-shadow: 0 0 8px rgba(84, 233, 255, .5); }
     .integrity span.damaged { background: var(--red); box-shadow: 0 0 8px rgba(255, 101, 115, .3); }
-    .wave-progress { height: 5px; overflow: hidden; margin-top: 9px; border-radius: 4px; background: #193137; }
+    .wave-progress { height: 5px; overflow: hidden; margin-top: 9px; border-radius: 4px; background: #242747; }
     .wave-progress span { height: 100%; width: 0; display: block; background: var(--lime); transition: width .25s; }
-    .control-row { justify-content: space-between; gap: 8px; margin: 10px 0; color: #96aaa6; font-size: 11px; }
+    .control-row { justify-content: space-between; gap: 8px; margin: 10px 0; color: #a2a5ca; font-size: 11px; }
     kbd {
       min-width: 22px;
       padding: 4px 6px;
-      color: #b5cbc4;
+      color: #c3c6e8;
       text-align: center;
-      border: 1px solid #294247;
+      border: 1px solid #37385f;
       border-bottom-width: 2px;
       border-radius: 5px;
-      background: #122328;
+      background: #171a39;
       font: 10px Consolas, "Courier New", monospace;
     }
     .key-group { display: flex; gap: 4px; }
-    .mission-note { margin: 0; color: #829997; font-size: 11px; line-height: 1.65; }
-    .mission-note strong { color: #c5d8d1; font-weight: 600; }
+    .mission-note { margin: 0; color: #979bc1; font-size: 11px; line-height: 1.65; }
+    .mission-note strong { color: #d5d8f3; font-weight: 600; }
     .footer {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 15px;
-      color: #5f7778;
+      color: #74789f;
       font: 9px Consolas, "Courier New", monospace;
       letter-spacing: .08em;
       text-transform: uppercase;
     }
-    .footer span:last-child { color: #78918c; }
+    .footer span:last-child { color: #8f91bd; }
 
     @media (max-width: 760px) {
       .shell { padding-top: 15px; gap: 14px; }
@@ -395,12 +396,14 @@
       const uplinkText = document.getElementById("uplinkText");
 
       const COLORS = {
-        teal: "#58f0c1",
-        lime: "#cdfa75",
+        teal: "#54e9ff",
+        lime: "#a98bff",
         red: "#ff6573",
-        amber: "#ffcf70",
-        grid: "rgba(80, 153, 135, 0.1)",
-        muted: "rgba(117, 153, 147, 0.4)"
+        amber: "#7d8cff",
+        blue: "#558bff",
+        purple: "#a16cff",
+        grid: "rgba(97, 126, 255, 0.1)",
+        muted: "rgba(134, 153, 255, 0.4)"
       };
       const STORAGE_KEY = "g0465-signal-jammer-best";
       const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -448,7 +451,7 @@
           context.lineTo(-13, 9);
           context.closePath();
           context.stroke();
-          context.fillStyle = "rgba(88, 240, 193, 0.12)";
+          context.fillStyle = "rgba(84, 233, 255, 0.12)";
           context.fill();
           context.shadowBlur = 8;
           context.fillStyle = COLORS.lime;
@@ -710,31 +713,183 @@
           bestValue.textContent = String(this.best).padStart(5, "0");
         }
 
+        drawNetworkPaths(time) {
+          const points = [
+            [0.04, 0.42], [0.21, 0.31], [0.38, 0.39], [0.56, 0.24],
+            [0.75, 0.34], [0.96, 0.19], [0.89, 0.57], [0.69, 0.49],
+            [0.48, 0.61], [0.27, 0.52], [0.08, 0.67]
+          ].map(([x, y]) => ({ x: x * this.width, y: y * this.height }));
+          const paths = [[0, 1, 2, 3, 4, 5], [1, 9, 8, 7, 6], [2, 8, 3], [4, 7, 8, 9, 10]];
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+
+          paths.forEach((path, pathIndex) => {
+            const route = path.map((index) => points[index]);
+            ctx.beginPath();
+            route.forEach((point, index) => {
+              if (index === 0) ctx.moveTo(point.x, point.y);
+              else ctx.lineTo(point.x, point.y);
+            });
+            ctx.strokeStyle = "rgba(105, 117, 255, 0.12)";
+            ctx.lineWidth = 5;
+            ctx.shadowColor = pathIndex % 2 ? COLORS.purple : COLORS.blue;
+            ctx.shadowBlur = 12;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            ctx.strokeStyle = "rgba(113, 156, 255, 0.32)";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            const segmentCount = route.length - 1;
+            const progress = (time * 0.16 + pathIndex * 0.23) % 1;
+            const scaled = progress * segmentCount;
+            const segment = Math.floor(scaled);
+            const blend = scaled - segment;
+            const from = route[segment];
+            const to = route[Math.min(segment + 1, segmentCount)];
+            const pulseX = from.x + (to.x - from.x) * blend;
+            const pulseY = from.y + (to.y - from.y) * blend;
+            ctx.fillStyle = pathIndex % 2 ? COLORS.purple : COLORS.teal;
+            ctx.shadowColor = ctx.fillStyle;
+            ctx.shadowBlur = 13;
+            ctx.beginPath();
+            ctx.arc(pulseX, pulseY, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+          });
+
+          points.forEach((point, index) => {
+            const color = index % 3 === 0 ? COLORS.purple : COLORS.teal;
+            const pulse = 0.75 + Math.sin(time * 2.4 + index) * 0.25;
+            ctx.globalAlpha = pulse;
+            ctx.fillStyle = color;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = 10;
+            ctx.beginPath();
+            ctx.arc(point.x, point.y, 2.1, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+          });
+          ctx.restore();
+        }
+
+        drawTower(x, baseY, scale, time, accent) {
+          const height = this.height * 0.22 * scale;
+          const width = 25 * scale;
+          const topY = baseY - height;
+          ctx.save();
+          ctx.globalAlpha = 0.48;
+          ctx.strokeStyle = accent;
+          ctx.fillStyle = accent;
+          ctx.shadowColor = accent;
+          ctx.shadowBlur = 13;
+          ctx.lineWidth = 1.2;
+
+          ctx.beginPath();
+          ctx.moveTo(x - width * 0.62, baseY);
+          ctx.lineTo(x - width * 0.28, topY + 13 * scale);
+          ctx.lineTo(x + width * 0.28, topY + 13 * scale);
+          ctx.lineTo(x + width * 0.62, baseY);
+          ctx.moveTo(x - width * 0.47, topY + height * 0.39);
+          ctx.lineTo(x + width * 0.47, topY + height * 0.39);
+          ctx.moveTo(x - width * 0.39, topY + height * 0.66);
+          ctx.lineTo(x + width * 0.39, topY + height * 0.66);
+          ctx.moveTo(x - width * 0.28, topY + 13 * scale);
+          ctx.lineTo(x + width * 0.28, baseY);
+          ctx.moveTo(x + width * 0.28, topY + 13 * scale);
+          ctx.lineTo(x - width * 0.28, baseY);
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.16;
+          ctx.fillRect(x - width * 0.2, topY + 20 * scale, width * 0.4, height * 0.47);
+          ctx.globalAlpha = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(x, topY + 13 * scale);
+          ctx.lineTo(x, topY - 13 * scale);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, topY - 13 * scale, 4 * scale, 0, Math.PI * 2);
+          ctx.stroke();
+
+          const ring = (time * 20 + x) % 42;
+          ctx.globalAlpha = 0.32 * (1 - ring / 42);
+          ctx.beginPath();
+          ctx.ellipse(x, topY - 13 * scale, 8 * scale + ring * 0.32, 3 * scale + ring * 0.12, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 0.42;
+          ctx.beginPath();
+          ctx.moveTo(x - width * 0.86, baseY);
+          ctx.lineTo(x + width * 0.86, baseY);
+          ctx.stroke();
+          ctx.restore();
+        }
+
         drawBackground(time) {
           ctx.clearRect(0, 0, this.width, this.height);
-          const glow = ctx.createRadialGradient(this.width / 2, this.height * 0.55, 10, this.width / 2, this.height * 0.55, this.width * 0.7);
-          glow.addColorStop(0, "rgba(20, 67, 60, 0.21)");
-          glow.addColorStop(1, "rgba(5, 14, 17, 0)");
-          ctx.fillStyle = glow;
+          const backdrop = ctx.createLinearGradient(0, 0, this.width, this.height);
+          backdrop.addColorStop(0, "#0b1030");
+          backdrop.addColorStop(0.48, "#090d25");
+          backdrop.addColorStop(1, "#100d2e");
+          ctx.fillStyle = backdrop;
           ctx.fillRect(0, 0, this.width, this.height);
 
-          ctx.strokeStyle = COLORS.grid;
+          const blueHaze = ctx.createRadialGradient(this.width * 0.19, this.height * 0.29, 0, this.width * 0.19, this.height * 0.29, this.width * 0.6);
+          blueHaze.addColorStop(0, "rgba(37, 100, 255, 0.19)");
+          blueHaze.addColorStop(1, "rgba(37, 100, 255, 0)");
+          ctx.fillStyle = blueHaze;
+          ctx.fillRect(0, 0, this.width, this.height);
+          const violetHaze = ctx.createRadialGradient(this.width * 0.86, this.height * 0.36, 0, this.width * 0.86, this.height * 0.36, this.width * 0.52);
+          violetHaze.addColorStop(0, "rgba(143, 59, 255, 0.16)");
+          violetHaze.addColorStop(1, "rgba(143, 59, 255, 0)");
+          ctx.fillStyle = violetHaze;
+          ctx.fillRect(0, 0, this.width, this.height);
+
+          const horizon = this.height * 0.28;
+          const floorFade = ctx.createLinearGradient(0, horizon, 0, this.height);
+          floorFade.addColorStop(0, "rgba(51, 91, 255, 0.02)");
+          floorFade.addColorStop(1, "rgba(75, 76, 222, 0.12)");
+          ctx.fillStyle = floorFade;
+          ctx.fillRect(0, horizon, this.width, this.height - horizon);
+
+          ctx.strokeStyle = "rgba(91, 125, 255, 0.13)";
           ctx.lineWidth = 1;
-          const spacing = 42;
-          const offset = (time * 9) % spacing;
-          for (let x = spacing; x < this.width; x += spacing) {
-            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, this.height); ctx.stroke();
+          const vanishingX = this.width * 0.5;
+          for (let i = -10; i <= 10; i++) {
+            const floorX = vanishingX + i * this.width * 0.115;
+            ctx.beginPath();
+            ctx.moveTo(vanishingX + i * 2, horizon);
+            ctx.lineTo(floorX, this.height);
+            ctx.stroke();
           }
-          for (let y = -spacing + offset; y < this.height; y += spacing) {
-            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.width, y); ctx.stroke();
+          for (let row = 0; row < 11; row++) {
+            const progress = ((row / 10 + time * 0.12) % 1);
+            const y = horizon + Math.pow(progress, 1.8) * (this.height - horizon);
+            ctx.globalAlpha = 0.25 + progress * 0.5;
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(this.width, y);
+            ctx.stroke();
           }
+          ctx.globalAlpha = 1;
 
           this.stars.forEach((star) => {
             ctx.globalAlpha = star.alpha * (0.7 + Math.sin(time * 1.8 + star.phase) * 0.3);
-            ctx.fillStyle = "#a8e8d2";
+            ctx.fillStyle = star.phase % 2 > 1 ? "#b49aff" : "#8cefff";
             ctx.beginPath(); ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2); ctx.fill();
           });
           ctx.globalAlpha = 1;
+
+          this.drawNetworkPaths(time);
+          this.drawTower(this.width * 0.095, this.height * 0.76, 0.88, time, COLORS.teal);
+          this.drawTower(this.width * 0.905, this.height * 0.76, 0.88, time, COLORS.purple);
+
+          const sweepY = horizon + ((time * 32) % Math.max(1, this.height - horizon));
+          const sweep = ctx.createLinearGradient(0, sweepY - 12, 0, sweepY + 12);
+          sweep.addColorStop(0, "rgba(84, 233, 255, 0)");
+          sweep.addColorStop(0.5, "rgba(84, 233, 255, 0.055)");
+          sweep.addColorStop(1, "rgba(84, 233, 255, 0)");
+          ctx.fillStyle = sweep;
+          ctx.fillRect(0, sweepY - 12, this.width, 24);
 
           const perimeterY = this.height - 24;
           ctx.setLineDash([4, 8]);
@@ -765,13 +920,13 @@
             ctx.lineTo(-enemy.radius, enemy.radius); ctx.closePath();
           }
           ctx.stroke();
-          ctx.fillStyle = enemy.type === "heavy" ? "rgba(255, 207, 112, .12)" : "rgba(255, 101, 115, .11)";
+          ctx.fillStyle = enemy.type === "heavy" ? "rgba(125, 140, 255, .12)" : "rgba(255, 101, 115, .11)";
           ctx.fill();
           ctx.shadowBlur = 0;
           ctx.fillStyle = color;
           ctx.beginPath(); ctx.arc(0, 1, 2, 0, Math.PI * 2); ctx.fill();
           if (enemy.type === "heavy" && enemy.health > 1) {
-            ctx.strokeStyle = "rgba(255, 207, 112, .55)";
+            ctx.strokeStyle = "rgba(125, 140, 255, .55)";
             ctx.beginPath(); ctx.arc(0, 0, enemy.radius + 5, -Math.PI / 2, Math.PI * 1.5); ctx.stroke();
           }
           ctx.restore();
