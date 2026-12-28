@@ -351,7 +351,7 @@
             <h3 id="overlayTitle">Perimeter breach detected</h3>
             <p id="overlayMessage">Pilot your defense drone and intercept hostile signals before they reach the network core.</p>
             <button class="primary-button" id="startButton">Initialize defense</button>
-            <span class="overlay-hint" id="overlayHint">FLIGHT: WASD / ARROWS &nbsp;·&nbsp; HOLD SPACE TO JAM</span>
+            <span class="overlay-hint" id="overlayHint">WASD / ARROWS &nbsp;·&nbsp; SPACE JAM &nbsp;·&nbsp; SHIFT DASH</span>
           </div>
         </div>
       </div>
@@ -370,6 +370,7 @@
           <div class="hud-row" style="margin-top:17px"><span class="label">SHIELD ENERGY</span><span class="value" id="energyText">100%</span></div>
           <div class="energy-meter" aria-label="Signal jammer energy"><span id="energyBar"></span></div>
           <div class="hud-row"><span class="label">FIELD STATUS</span><span class="value" id="shieldStatus">READY</span></div>
+          <div class="hud-row"><span class="label">DASH DRIVE</span><span class="value" id="dashStatus">READY</span></div>
           <div class="hud-row" style="margin-top:17px"><span class="label">CURRENT WAVE</span><span class="value" id="waveValue">01</span></div>
           <div class="hud-row"><span class="label">WAVE OBJECTIVE</span><span class="value" id="objectiveValue">0 / 8 SIGNALS</span></div>
           <div class="wave-progress"><span id="waveProgress"></span></div>
@@ -381,9 +382,10 @@
           <div class="control-row"><span>Steer drone</span><span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
           <div class="control-row"><span>Arrow controls</span><span class="key-group"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span></div>
           <div class="control-row"><span>Jam field (hold)</span><kbd>SPACE</kbd></div>
+          <div class="control-row"><span>Dash attack</span><kbd>SHIFT</kbd></div>
           <div class="control-row"><span>Pause / resume</span><kbd>P</kbd></div>
           <div class="divider"></div>
-          <p class="mission-note"><strong>Protocol:</strong> Crimson drones, violet waves, amber particles, and blue heavies use straight, zigzag, curved, or unpredictable tower-bound paths. Speed and health rise as waves progress; tougher hostiles need repeated jammer hits. Impacts deal 12–30% integrity damage; recovery starts after 2.5s. Hold SPACE to jam (drains energy); release to recharge. Neutralize 8 per wave.</p>
+          <p class="mission-note"><strong>Protocol:</strong> Crimson drones, violet waves, amber particles, and blue heavies use straight, zigzag, curved, or unpredictable tower-bound paths. Speed and health rise as waves progress; tougher hostiles need repeated jammer hits. Hold SHIFT to dash through threats (1.7s cooldown); hold SPACE to jam. Impacts deal 12–30% integrity damage; recovery starts after 2.5s. Neutralize 8 per wave.</p>
         </section>
       </aside>
     </section>
@@ -411,6 +413,7 @@
       const energyText = document.getElementById("energyText");
       const energyBar = document.getElementById("energyBar");
       const shieldStatus = document.getElementById("shieldStatus");
+      const dashStatus = document.getElementById("dashStatus");
       const waveValue = document.getElementById("waveValue");
       const waveProgress = document.getElementById("waveProgress");
       const objectiveValue = document.getElementById("objectiveValue");
@@ -441,11 +444,22 @@
           this.velocityY = 0;
           this.rotation = -Math.PI / 2;
           this.invulnerability = 0;
+          this.perspectiveScale = 1;
+          this.bank = 0;
           this.energy = 100;
           this.shieldRadius = 66;
           this.shieldActive = false;
           this.shieldCooldown = 0;
           this.shieldSpent = false;
+          this.dashDuration = 0.22;
+          this.dashTimer = 0;
+          this.dashCooldown = 0;
+          this.dashing = false;
+          this.dashDirectionX = 0;
+          this.dashDirectionY = -1;
+          this.dashHitEnemies = new Set();
+          this.trailPoints = [];
+          this.trailTimer = 0;
         }
 
         reset(width, height) {
@@ -455,10 +469,53 @@
           this.velocityY = 0;
           this.rotation = -Math.PI / 2;
           this.invulnerability = 0;
+          this.perspectiveScale = 1;
+          this.bank = 0;
           this.energy = 100;
           this.shieldActive = false;
           this.shieldCooldown = 0;
           this.shieldSpent = false;
+          this.dashTimer = 0;
+          this.dashCooldown = 0;
+          this.dashing = false;
+          this.dashDirectionX = 0;
+          this.dashDirectionY = -1;
+          this.dashHitEnemies.clear();
+          this.trailPoints = [];
+          this.trailTimer = 0;
+        }
+
+        startDash(game) {
+          if (game.state !== "playing" || this.dashCooldown > 0) return false;
+
+          let directionX = (game.keys.right ? 1 : 0) - (game.keys.left ? 1 : 0);
+          let directionY = (game.keys.down ? 1 : 0) - (game.keys.up ? 1 : 0);
+          let length = Math.hypot(directionX, directionY);
+          if (length === 0) {
+            length = Math.hypot(this.velocityX, this.velocityY);
+            if (length > 40) {
+              directionX = this.velocityX / length;
+              directionY = this.velocityY / length;
+            } else {
+              directionX = Math.cos(this.rotation);
+              directionY = Math.sin(this.rotation);
+            }
+          } else {
+            directionX /= length;
+            directionY /= length;
+          }
+
+          this.dashDirectionX = directionX;
+          this.dashDirectionY = directionY;
+          this.dashTimer = this.dashDuration;
+          this.dashCooldown = 1.7;
+          this.dashing = true;
+          this.dashHitEnemies.clear();
+          this.trailTimer = 0;
+          game.screenShake = Math.max(game.screenShake, 1.2);
+          game.addWaveEffect(this.x, this.y, 52, COLORS.teal, 0.24);
+          game.burst(this.x, this.y, COLORS.teal, 7);
+          return true;
         }
 
         update(dt, game) {
@@ -481,9 +538,21 @@
             directionY /= directionLength;
           }
 
-          const smoothing = 1 - Math.exp(-11 * dt);
-          this.velocityX += (directionX * this.speed - this.velocityX) * smoothing;
-          this.velocityY += (directionY * this.speed - this.velocityY) * smoothing;
+          this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+          const isDashing = this.dashTimer > 0;
+          this.dashing = isDashing;
+          if (isDashing) {
+            const progress = 1 - this.dashTimer / this.dashDuration;
+            const dashSpeed = this.speed + 820 * Math.sin(Math.PI * progress);
+            const dashSmoothing = 1 - Math.exp(-28 * dt);
+            this.velocityX += (this.dashDirectionX * dashSpeed - this.velocityX) * dashSmoothing;
+            this.velocityY += (this.dashDirectionY * dashSpeed - this.velocityY) * dashSmoothing;
+            this.dashTimer = Math.max(0, this.dashTimer - dt);
+          } else {
+            const smoothing = 1 - Math.exp(-11 * dt);
+            this.velocityX += (directionX * this.speed - this.velocityX) * smoothing;
+            this.velocityY += (directionY * this.speed - this.velocityY) * smoothing;
+          }
           this.x += this.velocityX * dt;
           this.y += this.velocityY * dt;
           const minX = this.radius + 10;
@@ -503,7 +572,37 @@
             );
             this.rotation += angleDelta * (1 - Math.exp(-13 * dt));
           }
+          const targetScale = 0.82 + clamp(this.y / game.height, 0, 1) * 0.28;
+          this.perspectiveScale += (targetScale - this.perspectiveScale) * (1 - Math.exp(-7 * dt));
+          const targetBank = clamp(this.velocityX / this.speed, -1, 1);
+          this.bank += (targetBank - this.bank) * (1 - Math.exp(-9 * dt));
           this.invulnerability = Math.max(0, this.invulnerability - dt);
+          for (let i = this.trailPoints.length - 1; i >= 0; i--) {
+            this.trailPoints[i].life -= dt;
+            if (this.trailPoints[i].life <= 0) this.trailPoints.splice(i, 1);
+          }
+          if (isDashing) {
+            this.trailTimer -= dt;
+            if (this.trailTimer <= 0) {
+              this.trailPoints.push({
+                x: this.x, y: this.y, rotation: this.rotation,
+                scale: this.perspectiveScale, life: 0.24, maxLife: 0.24
+              });
+              const jitter = () => random(-24, 24);
+              game.particles.push({
+                x: this.x - this.dashDirectionX * 14,
+                y: this.y - this.dashDirectionY * 14,
+                vx: -this.dashDirectionX * random(45, 105) + jitter(),
+                vy: -this.dashDirectionY * random(45, 105) + jitter(),
+                life: 0.26, maxLife: 0.26,
+                color: Math.random() < 0.5 ? COLORS.teal : COLORS.purple,
+                radius: random(1.5, 3), trail: true
+              });
+              this.trailTimer = 0.028;
+            }
+          } else {
+            this.trailTimer = 0;
+          }
 
           this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
           if (!game.keys.shield) this.shieldSpent = false;
@@ -535,14 +634,58 @@
           game.burst(this.x, this.y, COLORS.purple, 16);
         }
 
+        drawMotionTrail(context) {
+          if (this.trailPoints.length < 2) return;
+          context.save();
+          context.lineCap = "round";
+          for (let i = 1; i < this.trailPoints.length; i++) {
+            const previous = this.trailPoints[i - 1];
+            const point = this.trailPoints[i];
+            const fade = Math.min(previous.life / previous.maxLife, point.life / point.maxLife);
+            context.globalAlpha = fade * 0.58;
+            context.strokeStyle = i % 2 ? COLORS.teal : COLORS.purple;
+            context.shadowColor = context.strokeStyle;
+            context.shadowBlur = 14 * fade;
+            context.lineWidth = 2 + fade * 8;
+            context.beginPath();
+            context.moveTo(previous.x, previous.y);
+            context.lineTo(point.x, point.y);
+            context.stroke();
+          }
+          this.trailPoints.forEach((point) => {
+            const fade = point.life / point.maxLife;
+            context.save();
+            context.translate(point.x, point.y);
+            context.rotate(point.rotation + Math.PI / 2);
+            context.scale(point.scale * 0.8, point.scale * 0.8);
+            context.globalAlpha = fade * 0.16;
+            context.strokeStyle = COLORS.teal;
+            context.shadowColor = COLORS.teal;
+            context.shadowBlur = 12 * fade;
+            context.lineWidth = 1.4;
+            context.beginPath();
+            context.moveTo(0, -22);
+            context.lineTo(15, -3);
+            context.lineTo(9, 7);
+            context.lineTo(0, 13);
+            context.lineTo(-9, 7);
+            context.lineTo(-15, -3);
+            context.closePath();
+            context.stroke();
+            context.restore();
+          });
+          context.restore();
+        }
+
         draw(context, time) {
+          this.drawMotionTrail(context);
           context.save();
           const hover = Math.sin(time * 2.7) * 2;
           context.translate(this.x, this.y + hover);
           if (this.invulnerability > 0 && Math.floor(time * 18) % 2 === 0) {
             context.globalAlpha = 0.42;
           }
-          context.rotate(this.rotation + Math.PI / 2);
+          context.rotate(this.rotation + Math.PI / 2 + this.bank * 0.14);
 
           if (this.shieldActive) {
             const shieldPulse = 1 + Math.sin(time * 8) * 0.025;
@@ -568,9 +711,31 @@
             context.beginPath();
             context.arc(0, 0, this.shieldRadius * 0.88, time * 0.7, time * 0.7 + Math.PI * 1.25);
             context.stroke();
+            context.save();
+            context.rotate(time * 2.1);
+            context.scale(1, 0.52);
+            context.globalAlpha = 0.66;
+            context.strokeStyle = COLORS.teal;
+            context.lineWidth = 1.2;
+            context.shadowColor = COLORS.teal;
+            context.shadowBlur = 11;
+            context.beginPath();
+            context.arc(0, 0, this.shieldRadius * 0.92, 0, Math.PI * 2);
+            context.stroke();
+            for (let i = 0; i < 3; i++) {
+              const angle = i * Math.PI * 2 / 3;
+              context.fillStyle = i === 1 ? COLORS.purple : COLORS.teal;
+              context.beginPath();
+              context.arc(Math.cos(angle) * this.shieldRadius * 0.92,
+                Math.sin(angle) * this.shieldRadius * 0.92, 2.5, 0, Math.PI * 2);
+              context.fill();
+            }
+            context.restore();
             context.globalAlpha = 1;
           }
 
+          context.rotate(this.bank * 0.12);
+          context.scale(this.perspectiveScale, this.perspectiveScale * (1 - Math.abs(this.bank) * 0.08));
           const engineFlicker = 7 + Math.sin(time * 18) * 2;
           const exhaust = context.createLinearGradient(0, 12, 0, 12 + engineFlicker);
           exhaust.addColorStop(0, "rgba(84, 233, 255, 0.8)");
@@ -669,6 +834,7 @@
           this.lastSignalDamage = 0;
           this.signalDamageFlash = 0;
           this.recoveryFlash = 0;
+          this.screenShake = 0;
           this.towerCollisionRadius = 30;
           this.wave = 1;
           this.waveCount = 0;
@@ -733,6 +899,7 @@
           this.lastSignalDamage = 0;
           this.signalDamageFlash = 0;
           this.recoveryFlash = 0;
+          this.screenShake = 0;
           this.wave = 1;
           this.waveCount = 0;
           this.waveTarget = 8;
@@ -757,6 +924,9 @@
             this.state = "paused";
             this.keys.shield = false;
             this.drone.shieldActive = false;
+            this.drone.dashTimer = 0;
+            this.drone.dashing = false;
+            this.drone.trailPoints = [];
             this.showOverlay("System paused", "Defense simulation is on hold. Resume when you are ready.", "Resume defense");
             liveBadge.textContent = "PAUSED";
             uplinkText.textContent = "HOLD";
@@ -775,7 +945,7 @@
           startButton.textContent = buttonText;
           overlayHint.textContent = this.state === "paused"
             ? "PRESS P TO RESUME"
-            : "FLIGHT: WASD / ARROWS  ·  HOLD SPACE TO JAM";
+            : "WASD / ARROWS  ·  SPACE JAM  ·  SHIFT DASH";
           overlay.classList.remove("hidden");
         }
 
@@ -783,6 +953,9 @@
           this.state = "over";
           this.keys.shield = false;
           this.drone.shieldActive = false;
+          this.drone.dashTimer = 0;
+          this.drone.dashing = false;
+          this.drone.trailPoints = [];
           pauseButton.disabled = true;
           liveBadge.textContent = "BREACHED";
           uplinkText.textContent = "OFFLINE";
@@ -894,6 +1067,7 @@
 
         damageSignal(x, y, amount = 20) {
           this.signalIntegrity = Math.max(0, this.signalIntegrity - amount);
+          this.screenShake = Math.max(this.screenShake, Math.min(5, amount * 0.15));
           this.lastSignalDamage = this.elapsed;
           this.signalDamageFlash = 1.25;
           this.recoveryFlash = 0;
@@ -958,6 +1132,7 @@
         }
 
         update(dt) {
+          this.screenShake = Math.max(0, this.screenShake - dt * 18);
           if (this.state !== "playing") {
             this.updateParticles(dt * 0.45);
             this.updateWaveEffects(dt * 0.45);
@@ -983,6 +1158,15 @@
             const contactRadius = enemy.collisionRadius + this.drone.radius;
             const tower = this.towerPosition();
             const towerDistance = this.enemyDistance(enemy, tower.x, tower.y);
+            if (this.drone.dashing && droneDistance <= contactRadius + 12) {
+              if (!this.drone.dashHitEnemies.has(enemy)) {
+                this.drone.dashHitEnemies.add(enemy);
+                if (this.damageEnemy(enemy)) this.addWaveEffect(enemy.x, enemy.y, 74, COLORS.teal, 0.38);
+                else this.addWaveEffect(enemy.x, enemy.y, 42, COLORS.purple, 0.22);
+                this.screenShake = Math.max(this.screenShake, 2.2);
+              }
+              continue;
+            }
             if (this.drone.shieldActive && droneDistance <= this.drone.shieldRadius + enemy.collisionRadius) {
               if (enemy.shieldHitCooldown === 0) {
                 enemy.shieldHitCooldown = 0.48;
@@ -1102,6 +1286,11 @@
           } else {
             shieldStatus.textContent = "READY";
           }
+          dashStatus.textContent = this.state === "paused" ? "PAUSED"
+            : this.state === "over" ? "OFFLINE"
+              : this.drone.dashing ? "DASHING"
+                : this.drone.dashCooldown > 0 ? `COOL ${this.drone.dashCooldown.toFixed(1)}s`
+                  : "READY";
           waveValue.textContent = String(this.wave).padStart(2, "0");
           objectiveValue.textContent = `${this.waveCount} / ${this.waveTarget} SIGNALS`;
           waveProgress.style.width = `${Math.min(100, this.waveCount / this.waveTarget * 100)}%`;
@@ -1544,15 +1733,35 @@
 
         draw(time) {
           this.drawBackground(time);
+          ctx.save();
+          if (this.screenShake > 0) {
+            ctx.translate(Math.sin(time * 61) * this.screenShake,
+              Math.cos(time * 47) * this.screenShake * 0.72);
+          }
           this.enemies.forEach((enemy) => this.drawEnemy(enemy, time));
           this.drawWaveEffects(ctx);
           this.particles.forEach((particle) => {
+            ctx.save();
             ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
             ctx.fillStyle = particle.color;
-            ctx.beginPath(); ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2); ctx.fill();
+            if (particle.trail) {
+              ctx.strokeStyle = particle.color;
+              ctx.lineWidth = particle.radius;
+              ctx.lineCap = "round";
+              ctx.shadowColor = particle.color;
+              ctx.shadowBlur = 12;
+              ctx.beginPath();
+              ctx.moveTo(particle.x, particle.y);
+              ctx.lineTo(particle.x - particle.vx * 0.035, particle.y - particle.vy * 0.035);
+              ctx.stroke();
+            } else {
+              ctx.beginPath(); ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2); ctx.fill();
+            }
+            ctx.restore();
           });
           ctx.globalAlpha = 1;
           this.drone.draw(ctx, time);
+          ctx.restore();
         }
 
         loop(timestamp) {
@@ -1579,6 +1788,7 @@
           game.pointerTarget = null;
         }
         setKey(event.key, true);
+        if (!event.repeat && event.key === "Shift") game.drone.startDash(game);
         if (!event.repeat && event.key.toLowerCase() === "p") game.pause();
         if (!event.repeat && (event.key === "Enter" || event.key === " ") && game.state !== "playing" && game.state !== "paused") game.start();
       });
