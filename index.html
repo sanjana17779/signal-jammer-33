@@ -184,9 +184,10 @@
       padding: 24px;
       background: rgba(5, 7, 22, .72);
       backdrop-filter: blur(5px);
-      transition: opacity .2s, visibility .2s;
+      transition: opacity .2s, visibility .2s, background-color .3s;
     }
     .overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .overlay.victory { background: rgba(5, 7, 22, .43); }
     .powerup-notice {
       position: absolute;
       z-index: 2;
@@ -221,8 +222,10 @@
       background: rgba(8, 11, 30, .86);
       box-shadow: 0 0 18px rgba(84, 233, 255, .09);
       pointer-events: none;
+      transition: opacity .24s ease, transform .24s ease;
     }
     .tutorial-panel[hidden] { display: none; }
+    .tutorial-panel.transitioning { opacity: 0; transform: translateY(8px) scale(.985); }
     .tutorial-step {
       margin: 0 0 5px;
       color: var(--teal);
@@ -234,6 +237,9 @@
     .tutorial-panel p { margin: 0; color: #aab4d6; font-size: 10px; line-height: 1.5; }
     .tutorial-panel.warning { border-color: rgba(255, 190, 100, .55); }
     .tutorial-panel.warning .tutorial-step { color: #ffc46e; }
+    @media (prefers-reduced-motion: reduce) {
+      .tutorial-panel { transition: none; }
+    }
     .overlay-card {
       width: min(420px, 100%);
       text-align: center;
@@ -1130,7 +1136,7 @@
           if (this.shieldActive) {
             if (!wasShieldActive) {
               audio.playEffect("jammer");
-              game.addWaveEffect(this.x, this.y, 104, COLORS.teal, 0.58, true);
+              game.triggerJammerPulse(this.x, this.y);
             }
             const drainRate = game.activePowerups.shieldBoost > 0 ? 12 : 24;
             this.energy = Math.max(0, this.energy - drainRate * dt);
@@ -1252,6 +1258,30 @@
               context.fill();
             }
             context.restore();
+            context.save();
+            context.rotate(-time * 1.55);
+            context.scale(0.48, 1);
+            context.globalAlpha = 0.46;
+            context.strokeStyle = COLORS.purple;
+            context.lineWidth = 1.1;
+            context.shadowColor = COLORS.purple;
+            context.shadowBlur = 12;
+            context.setLineDash([8, 6]);
+            context.lineDashOffset = -time * 14;
+            context.beginPath();
+            context.arc(0, 0, this.shieldRadius * 0.9, 0, Math.PI * 2);
+            context.stroke();
+            context.setLineDash([]);
+            for (let i = 0; i < 4; i++) {
+              const angle = time * 0.9 + i * Math.PI / 2;
+              context.globalAlpha = 0.75;
+              context.fillStyle = i % 2 ? COLORS.purple : COLORS.teal;
+              context.beginPath();
+              context.arc(Math.cos(angle) * this.shieldRadius * 0.9,
+                Math.sin(angle) * this.shieldRadius * 0.9, 2, 0, Math.PI * 2);
+              context.fill();
+            }
+            context.restore();
             context.globalAlpha = 1;
           }
 
@@ -1365,6 +1395,7 @@
           this.trainingSpawnTimer = 0;
           this.trainingFeedbackTimer = 0;
           this.trainingComplete = false;
+          this.tutorialTransitionToken = 0;
           this.wave = 1;
           this.waveCount = 0;
           this.waveTarget = 8;
@@ -1462,6 +1493,7 @@
           this.drone.reset(this.width, this.height);
           audio.setGameActive(true);
           freePlayButton.hidden = true;
+          overlay.classList.remove("victory");
           overlay.classList.add("hidden");
           startButton.blur();
           pauseButton.disabled = false;
@@ -1490,11 +1522,18 @@
           this.trainingShieldTime = 0;
           this.trainingFeedbackTimer = 0;
           this.trainingSpawnTimer = step === 3 ? 0.55 : 0;
+          const transitionToken = ++this.tutorialTransitionToken;
           tutorialPanel.hidden = false;
+          tutorialPanel.classList.add("transitioning");
           tutorialPanel.classList.remove("warning");
           tutorialStepLabel.textContent = `STEP ${step} / 3`;
           tutorialTitle.textContent = TRAINING_STEPS[step].title;
           tutorialMessage.textContent = TRAINING_STEPS[step].message;
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            if (transitionToken === this.tutorialTransitionToken) {
+              tutorialPanel.classList.remove("transitioning");
+            }
+          }));
           liveBadge.textContent = "TRAINING";
           uplinkText.textContent = step === 1 ? "TRAINING" : "LINK READY";
           if (step === 3) {
@@ -1573,6 +1612,13 @@
           this.trainingSignalsProtected = this.trainingGoal;
           this.waveCount = this.trainingGoal;
           tutorialPanel.hidden = true;
+          const tower = this.towerPosition();
+          this.screenShake = Math.max(this.screenShake, 3);
+          this.createExplosion(tower.x, tower.y, COLORS.teal, 160);
+          this.burst(tower.x, tower.y, COLORS.teal, 36);
+          this.burst(tower.x, tower.y, COLORS.purple, 24);
+          this.addWaveEffect(tower.x, tower.y, 156, COLORS.teal, 0.9);
+          this.addWaveEffect(tower.x, tower.y, 112, COLORS.purple, 0.72);
           pauseButton.disabled = true;
           liveBadge.textContent = "COMPLETE";
           uplinkText.textContent = "PROTECTED";
@@ -1581,6 +1627,7 @@
             "Training passed. The communication tower is secure and all three practice signals were intercepted.",
             "Replay training"
           );
+          overlay.classList.add("victory");
           freePlayButton.textContent = "Continue to free defense";
           freePlayButton.hidden = false;
           overlayHint.textContent = "SIGNAL PROTECTION TRAINING · COMPLETE";
@@ -1613,6 +1660,7 @@
 
         showOverlay(title, message, buttonText) {
           freePlayButton.hidden = true;
+          overlay.classList.remove("victory");
           overlayTitle.textContent = title;
           overlayMessage.textContent = message;
           startButton.textContent = buttonText;
@@ -1846,6 +1894,18 @@
             x, y, color, maxRadius, life: 0.44, duration: 0.44,
             rotation: random(0, Math.PI * 2)
           });
+        }
+
+        triggerJammerPulse(x, y) {
+          this.addWaveEffect(x, y, 104, COLORS.teal, 0.58, true);
+          this.addWaveEffect(x, y, 144, COLORS.purple, 0.78);
+          this.addWaveEffect(x, y, 76, COLORS.teal, 0.42);
+          this.burst(x, y, COLORS.teal, 22);
+          this.screenShake = Math.max(this.screenShake, 1.6);
+          if (this.isTowerProtected()) {
+            const tower = this.towerPosition();
+            this.addBeamEffect(x, y, tower.x, tower.y, COLORS.teal, 0.38);
+          }
         }
 
         addBeamEffect(x1, y1, x2, y2, color, duration = 0.22) {
@@ -2242,20 +2302,24 @@
             ctx.stroke();
 
             const segmentCount = route.length - 1;
-            const progress = (time * 0.16 + pathIndex * 0.23) % 1;
-            const scaled = progress * segmentCount;
-            const segment = Math.floor(scaled);
-            const blend = scaled - segment;
-            const from = route[segment];
-            const to = route[Math.min(segment + 1, segmentCount)];
-            const pulseX = from.x + (to.x - from.x) * blend;
-            const pulseY = from.y + (to.y - from.y) * blend;
-            ctx.fillStyle = pathIndex % 2 ? COLORS.purple : COLORS.teal;
-            ctx.shadowColor = ctx.fillStyle;
-            ctx.shadowBlur = 13;
-            ctx.beginPath();
-            ctx.arc(pulseX, pulseY, 2.2, 0, Math.PI * 2);
-            ctx.fill();
+            for (let echo = 0; echo < 3; echo++) {
+              const progress = (time * 0.16 + pathIndex * 0.23 + echo * 0.13) % 1;
+              const scaled = progress * segmentCount;
+              const segment = Math.floor(scaled);
+              const blend = scaled - segment;
+              const from = route[segment];
+              const to = route[Math.min(segment + 1, segmentCount)];
+              const pulseX = from.x + (to.x - from.x) * blend;
+              const pulseY = from.y + (to.y - from.y) * blend;
+              ctx.globalAlpha = 1 - echo * 0.2;
+              ctx.fillStyle = pathIndex % 2 ? COLORS.purple : COLORS.teal;
+              ctx.shadowColor = ctx.fillStyle;
+              ctx.shadowBlur = 13 - echo * 2;
+              ctx.beginPath();
+              ctx.arc(pulseX, pulseY, 2.2 - echo * 0.35, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.globalAlpha = 1;
           });
 
           points.forEach((point, index) => {
@@ -2302,6 +2366,15 @@
 
           ctx.globalAlpha = 0.16;
           ctx.fillRect(x - width * 0.2, topY + 20 * scale, width * 0.4, height * 0.47);
+          const scanTravel = Math.max(1, height - 14 * scale);
+          const scanY = topY + 13 * scale + ((time * 24 + Math.abs(x)) % scanTravel);
+          ctx.globalAlpha = 0.28;
+          ctx.lineWidth = 2;
+          ctx.shadowBlur = 9;
+          ctx.beginPath();
+          ctx.moveTo(x - width * 0.37, scanY);
+          ctx.lineTo(x + width * 0.37, scanY);
+          ctx.stroke();
           ctx.globalAlpha = 0.7;
           ctx.beginPath();
           ctx.moveTo(x, topY + 13 * scale);
@@ -2321,6 +2394,17 @@
           ctx.moveTo(x - width * 0.86, baseY);
           ctx.lineTo(x + width * 0.86, baseY);
           ctx.stroke();
+          ctx.save();
+          ctx.translate(x, baseY);
+          ctx.rotate(-time * 0.85);
+          ctx.scale(1, 0.36);
+          ctx.globalAlpha = 0.34;
+          ctx.lineWidth = 1.1;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, width * 1.05, 8 * scale, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
           ctx.restore();
         }
 
@@ -2387,6 +2471,25 @@
           const mastWidth = 25;
           const top = tower.y - mastHeight * 0.52;
           const base = tower.y + mastHeight * 0.5;
+          const projection = ctx.createLinearGradient(0, top - 13, 0, base - 4);
+          projection.addColorStop(0, "rgba(84, 233, 255, 0)");
+          projection.addColorStop(0.48, protectedLink
+            ? "rgba(84, 233, 255, .22)"
+            : "rgba(169, 139, 255, .14)");
+          projection.addColorStop(1, "rgba(84, 233, 255, 0)");
+          ctx.globalAlpha = 0.9;
+          ctx.fillStyle = projection;
+          ctx.fillRect(tower.x - 8, top - 13, 16, base - top + 9);
+          const scanHeight = base - top + 9;
+          const scanY = top - 13 + ((time * 32) % scanHeight);
+          ctx.globalAlpha = 0.58;
+          ctx.strokeStyle = accent;
+          ctx.lineWidth = 2;
+          ctx.shadowBlur = 12;
+          ctx.beginPath();
+          ctx.moveTo(tower.x - mastWidth * 0.38, scanY);
+          ctx.lineTo(tower.x + mastWidth * 0.38, scanY);
+          ctx.stroke();
           ctx.globalAlpha = 0.76;
           ctx.strokeStyle = accent;
           ctx.fillStyle = "rgba(73, 100, 255, 0.12)";
@@ -2426,6 +2529,35 @@
           ctx.beginPath();
           ctx.arc(tower.x, tower.y, 22 * corePulse, 0, Math.PI * 2);
           ctx.fill();
+          ctx.save();
+          ctx.translate(tower.x, tower.y);
+          ctx.rotate(time * (protectedLink ? 0.82 : 0.28));
+          ctx.scale(1, 0.48);
+          ctx.globalAlpha = protectedLink ? 0.42 : 0.17;
+          ctx.strokeStyle = accent;
+          ctx.shadowColor = accent;
+          ctx.shadowBlur = protectedLink ? 16 : 8;
+          ctx.lineWidth = 1.2;
+          ctx.setLineDash([11, 7]);
+          ctx.lineDashOffset = -time * 11;
+          ctx.beginPath();
+          ctx.arc(0, 0, 47 + Math.sin(time * 3) * 2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+          ctx.save();
+          ctx.translate(tower.x, tower.y);
+          ctx.rotate(-time * 1.1);
+          ctx.scale(0.48, 1);
+          ctx.globalAlpha = protectedLink ? 0.27 : 0.11;
+          ctx.strokeStyle = COLORS.purple;
+          ctx.shadowColor = COLORS.purple;
+          ctx.shadowBlur = 10;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([5, 8]);
+          ctx.beginPath();
+          ctx.arc(0, 0, 45, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
           ctx.globalAlpha = 0.84;
           ctx.lineWidth = 2;
           ctx.strokeStyle = accent;
@@ -2701,7 +2833,7 @@
           });
         }
 
-        drawWaveEffects(context) {
+        drawWaveEffects(context, time) {
           this.waveEffects.forEach((effect) => {
             const progress = 1 - effect.life / effect.duration;
             const radius = 8 + (effect.maxRadius - 8) * progress;
@@ -2720,6 +2852,26 @@
             context.beginPath();
             context.arc(effect.x, effect.y, radius * 0.82, 0, Math.PI * 2);
             context.stroke();
+            context.translate(effect.x, effect.y);
+            context.rotate(time * (effect.interference ? 0.9 : 0.3));
+            context.scale(1, 0.56);
+            context.globalAlpha = alpha * 0.62;
+            context.lineWidth = 1.1;
+            context.setLineDash([7, 6]);
+            context.lineDashOffset = -time * 16;
+            context.beginPath();
+            context.arc(0, 0, radius * 1.08, 0, Math.PI * 2);
+            context.stroke();
+            context.setLineDash([]);
+            for (let i = 0; i < 3; i++) {
+              const angle = time * 1.7 + i * Math.PI * 2 / 3;
+              context.globalAlpha = alpha * 0.8;
+              context.fillStyle = effect.color;
+              context.beginPath();
+              context.arc(Math.cos(angle) * radius * 1.08,
+                Math.sin(angle) * radius * 1.08, 1.8, 0, Math.PI * 2);
+              context.fill();
+            }
             context.restore();
           });
         }
@@ -2837,7 +2989,7 @@
           this.enemies.forEach((enemy) => this.drawEnemy(enemy, time));
           this.drawBeamEffects(ctx, time);
           this.drawExplosionEffects(ctx);
-          this.drawWaveEffects(ctx);
+          this.drawWaveEffects(ctx, time);
           this.particles.forEach((particle) => {
             ctx.save();
             ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
