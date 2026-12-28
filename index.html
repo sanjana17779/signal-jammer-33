@@ -130,6 +130,7 @@
       flex: 1;
       display: grid;
       grid-template-columns: minmax(0, 1fr) 260px;
+      align-items: start;
       gap: 15px;
     }
     .arena, .sidebar-card {
@@ -140,6 +141,7 @@
     }
     .arena {
       position: relative;
+      height: clamp(430px, calc(100vh - 270px), 660px);
       min-height: 430px;
       box-shadow: 0 14px 50px rgba(0, 0, 0, .28), 0 0 34px rgba(72, 81, 219, .08), inset 0 0 55px rgba(83, 82, 214, .045);
     }
@@ -294,6 +296,78 @@
       border-radius: 12px;
       background: rgba(11, 13, 34, .96);
       box-shadow: 0 18px 60px rgba(0, 0, 0, .48), inset 0 0 40px rgba(90, 87, 255, .08), 0 0 35px rgba(85, 91, 242, .1);
+    }
+    .overlay-card.screen-enter { animation: screen-enter .3s ease-out both; }
+    .menu-kicker { margin: 0 0 7px; color: var(--teal); font: 9px Consolas, "Courier New", monospace; letter-spacing: .16em; }
+    .menu-content { margin: 0 auto 17px; }
+    .menu-actions { display: grid; gap: 8px; }
+    .menu-button {
+      width: 100%;
+      min-height: 42px;
+      padding: 10px 14px;
+      border: 1px solid rgba(84, 233, 255, .28);
+      border-radius: 7px;
+      color: #dceaff;
+      background: linear-gradient(110deg, rgba(33, 39, 84, .92), rgba(31, 24, 69, .92));
+      font-weight: 650;
+      cursor: pointer;
+      transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease, color .18s ease, background .18s ease;
+    }
+    .menu-button:hover:not(:disabled) {
+      transform: translateY(-2px);
+      border-color: var(--teal);
+      color: #fff;
+      box-shadow: 0 7px 22px rgba(84, 233, 255, .15), inset 0 0 16px rgba(84, 233, 255, .08);
+    }
+    .menu-button:active:not(:disabled) { transform: translateY(0) scale(.99); }
+    .menu-button:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+    .menu-button.primary {
+      color: #090b23;
+      border-color: transparent;
+      background: linear-gradient(100deg, #54e9ff, #9ef4ff);
+      box-shadow: 0 0 20px rgba(84, 233, 255, .15);
+    }
+    .menu-button.primary:hover:not(:disabled) { color: #050719; box-shadow: 0 8px 26px rgba(84, 233, 255, .28); }
+    .menu-button.danger { border-color: rgba(255, 101, 115, .4); color: #ffb6c0; }
+    .menu-button:disabled { opacity: .48; cursor: not-allowed; }
+    .menu-actions.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .level-select-grid { display: grid; gap: 9px; text-align: left; }
+    .level-card {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 4px 10px;
+      padding: 10px;
+      border: 1px solid rgba(126, 145, 255, .22);
+      border-radius: 8px;
+      background: rgba(16, 20, 49, .72);
+    }
+    .level-card strong { color: #e2faff; font-size: 11px; }
+    .level-card p { grid-column: 1; margin: 0; color: #949ac0; font-size: 9px; line-height: 1.45; }
+    .level-card .menu-button { grid-column: 2; grid-row: 1 / span 2; width: auto; min-width: 90px; min-height: 36px; padding: 8px 10px; font-size: 10px; }
+    .level-status { color: #8d93bd; font: 7px Consolas, "Courier New", monospace; letter-spacing: .06em; text-align: right; }
+    .level-status.unlocked { color: var(--teal); }
+    .instruction-list { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; text-align: left; }
+    .instruction-list li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 9px; border: 1px solid rgba(126, 145, 255, .15); border-radius: 6px; color: #b7bddc; font-size: 10px; }
+    .instruction-list kbd { color: #d6faff; }
+    .settings-list { display: grid; gap: 12px; text-align: left; }
+    .menu-setting { display: grid; gap: 6px; color: #c4c8e8; font-size: 10px; }
+    .menu-setting-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .menu-setting output { color: var(--teal); font: 10px Consolas, "Courier New", monospace; }
+    .menu-setting input[type="range"] { width: 100%; accent-color: var(--teal); }
+    .menu-setting.toggle { display: flex; align-items: center; gap: 8px; }
+    .menu-setting.toggle input { accent-color: var(--teal); }
+    .victory-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+    .victory-stat { padding: 8px 5px; border: 1px solid rgba(84, 233, 255, .16); border-radius: 6px; background: rgba(84, 233, 255, .04); }
+    .victory-stat span { display: block; color: #8e92bd; font: 7px Consolas, "Courier New", monospace; }
+    .victory-stat strong { display: block; margin-top: 5px; color: #dffbff; font: 12px Consolas, "Courier New", monospace; }
+    @keyframes screen-enter {
+      from { opacity: 0; transform: translateY(9px) scale(.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .overlay-card.screen-enter { animation: none; }
+      .menu-button { transition: none; }
     }
     .results-panel {
       margin: 0 0 16px;
@@ -565,7 +639,7 @@
       .shell { padding-top: 15px; gap: 14px; }
       .intro { align-items: start; flex-direction: column; gap: 12px; }
       .game-layout { grid-template-columns: 1fr; min-height: 0; }
-      .arena { min-height: 390px; }
+      .arena { height: min(68vh, 550px); min-height: 390px; }
       canvas { min-height: 390px; }
       .sidebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .sidebar-card:last-child { grid-column: 1 / -1; }
@@ -575,7 +649,7 @@
       .brand-mark { width: 38px; height: 38px; }
       .topbar { flex-wrap: wrap; gap: 10px; }
       .top-actions { gap: 6px; margin-left: auto; }
-      .arena { min-height: 350px; }
+      .arena { height: min(60vh, 430px); min-height: 350px; }
       canvas { min-height: 350px; }
       .sidebar { grid-template-columns: 1fr; }
       .sidebar-card:last-child { grid-column: auto; }
@@ -618,7 +692,7 @@
     <section class="intro">
       <div>
         <h2>Protect the signal. Break the breach.</h2>
-        <p>Start with Level 1: Signal Protection Training. Learn to pilot your drone, activate its jammer, and protect the communication tower through a guided, low-threat mission.</p>
+        <p>Choose your mission, pilot a cyber-defense drone, and protect the communication tower from escalating signal interference.</p>
       </div>
       <div class="tag">SIMULATION&nbsp; // &nbsp;THREAT RESPONSE</div>
     </section>
@@ -629,7 +703,7 @@
           <div class="arena-readout">SECTOR <strong>07-A</strong></div>
           <div class="arena-readout">UPLINK <strong id="uplinkText">STANDBY</strong></div>
         </div>
-        <canvas id="gameCanvas" aria-label="Level 1 training field. Follow the tutorial, pilot the drone, and protect the communication tower."></canvas>
+        <canvas id="gameCanvas" aria-label="Signal Jammer arena with a central communication tower. Choose a mission from the main menu."></canvas>
         <div class="boss-hud" id="bossHud" hidden>
           <div class="boss-hud-heading"><span>NULLWAVE // INTERFERENCE CORE</span><strong id="bossPhase">INBOUND</strong></div>
           <div class="boss-health-track" id="bossHealthMeter" role="meter" aria-label="Interference boss health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="bossHealthBar"></span></div>
@@ -642,13 +716,15 @@
           <p id="tutorialMessage">Move the drone to the glowing beacon using WASD or the arrow keys.</p>
         </section>
         <div class="powerup-notice" id="powerupNotice" aria-live="polite" aria-atomic="true"></div>
-        <div class="overlay" id="gameOverlay">
-          <div class="overlay-card">
+        <div class="overlay" id="gameOverlay" role="dialog" aria-labelledby="overlayTitle">
+          <div class="overlay-card" id="overlayCard">
             <div class="overlay-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 4.5 6v5.2c0 4.7 3.2 8.3 7.5 9.8 4.3-1.5 7.5-5.1 7.5-9.8V6L12 3Z" stroke="currentColor" stroke-width="1.5"/><path d="M8.5 12h2l1.3-3 1.4 6 1.2-3h1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
             </div>
-            <h3 id="overlayTitle">Level 1: Signal Protection Training</h3>
-            <p id="overlayMessage">Complete three guided steps: reach the comms beacon, activate your jammer, then protect the uplink from three slow practice signals.</p>
+            <p class="menu-kicker" id="menuKicker">MAIN MENU</p>
+            <h3 id="overlayTitle">G0465 Signal Jammer</h3>
+            <p id="overlayMessage">Protect the communication network from the interference breach.</p>
+            <div class="menu-content" id="menuContent"></div>
             <section class="results-panel" id="resultsPanel" aria-label="Level 1 performance results" aria-live="polite" hidden>
               <div class="results-heading" id="resultsHeading">LEVEL 1 PERFORMANCE</div>
               <div class="results-grid">
@@ -661,9 +737,8 @@
               </div>
               <div class="results-unlock" id="resultsUnlock">LEVEL 2 UNLOCKED · PROGRESS SAVED</div>
             </section>
-            <button class="primary-button" id="startButton">Begin training</button>
-            <button class="secondary-button" id="freePlayButton" type="button">Skip tutorial · free defense</button>
-            <span class="overlay-hint" id="overlayHint">WASD / ARROWS TO MOVE &nbsp;·&nbsp; HOLD SPACE TO JAM</span>
+            <div class="menu-actions" id="menuActions"></div>
+            <span class="overlay-hint" id="overlayHint">SELECT AN OPTION TO CONTINUE</span>
           </div>
         </div>
       </div>
@@ -771,8 +846,10 @@
       const overlayTitle = document.getElementById("overlayTitle");
       const overlayMessage = document.getElementById("overlayMessage");
       const overlayHint = document.getElementById("overlayHint");
-      const startButton = document.getElementById("startButton");
-      const freePlayButton = document.getElementById("freePlayButton");
+      const overlayCard = document.getElementById("overlayCard");
+      const menuKicker = document.getElementById("menuKicker");
+      const menuContent = document.getElementById("menuContent");
+      const menuActions = document.getElementById("menuActions");
       const resultsPanel = document.getElementById("resultsPanel");
       const resultsHeading = document.getElementById("resultsHeading");
       const resultScore = document.getElementById("resultScore");
@@ -1069,6 +1146,7 @@
           } else if (this.gamePlaying && this.settings.musicEnabled && !this.settings.muted) {
             this.startMusic();
           }
+          this.updateInterface();
         }
 
         startMusic() {
@@ -1609,7 +1687,6 @@
           this.progress = this.readProgress();
           this.mode = "training";
           this.level = 1;
-          this.secondaryStartMode = "freeplay";
           this.signalIntegrity = 100;
           this.lastSignalDamage = 0;
           this.signalDamageFlash = 0;
@@ -1660,14 +1737,11 @@
           this.updateBestDisplay();
           this.renderHighScores();
           this.renderAchievements();
-          this.configureSecondaryAction(
-            this.progress.level2Unlocked ? "level2" : "freeplay",
-            this.progress.level2Unlocked ? "Continue to Level 2" : "Skip tutorial · free defense"
-          );
           this.updateProgressDisplay();
           if (this.progress.bestTrainingResult) {
             this.showTrainingResults(this.progress.bestTrainingResult, "LEVEL 1 PERSONAL BEST");
           }
+          this.updateHud();
           requestAnimationFrame((time) => this.loop(time));
         }
 
@@ -1894,11 +1968,6 @@
           }
         }
 
-        configureSecondaryAction(mode, label) {
-          this.secondaryStartMode = mode;
-          freePlayButton.textContent = label;
-        }
-
         updateProgressDisplay() {
           progressValue.textContent = this.progress.level2Unlocked ? "LEVEL 2 UNLOCKED" : "LEVEL 2 LOCKED";
           progressValue.classList.toggle("unlocked", this.progress.level2Unlocked);
@@ -1943,7 +2012,6 @@
           };
           this.progressSaved = this.saveProgress();
           this.updateProgressDisplay();
-          this.configureSecondaryAction("level2", "Continue to Level 2");
         }
 
         showTrainingResults(result, heading) {
@@ -2047,15 +2115,21 @@
           this.powerupNoticeTimer = 0;
           powerupNotice.classList.remove("visible");
           powerupNotice.textContent = "";
+          this.keys.left = false;
+          this.keys.right = false;
+          this.keys.up = false;
+          this.keys.down = false;
           this.keys.shield = false;
           this.pointerTarget = null;
           this.drone.reset(this.width, this.height);
           audio.setGameActive(true);
-          freePlayButton.hidden = true;
+          resultsPanel.hidden = true;
           overlay.classList.remove("victory");
           overlay.classList.add("hidden");
-          startButton.blur();
+          if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
           pauseButton.disabled = false;
+          pauseButton.setAttribute("aria-label", "Pause game");
+          pauseButton.title = "Pause (P)";
           liveBadge.textContent = mode === "level2" ? "LEVEL 2" : "ENGAGED";
           uplinkText.textContent = "PROTECTED";
           if (mode === "level2") {
@@ -2200,16 +2274,14 @@
           pauseButton.disabled = true;
           liveBadge.textContent = "COMPLETE";
           uplinkText.textContent = "PROTECTED";
-          this.showOverlay(
-            "Level 1 complete!",
-            `Victory conditions met: block all three hostile signals while keeping the uplink and drone operational. Level 2 is now available.${unlockMessage}`,
-            "Replay Level 1"
-          );
           this.showTrainingResults(result, "LEVEL 1 PERFORMANCE");
-          overlay.classList.add("victory");
-          freePlayButton.hidden = false;
           overlayHint.textContent = "SIGNAL PROTECTION TRAINING · COMPLETE";
           this.recordHighScore();
+          this.openMenu("level-complete", {
+            unlockMessage,
+            title: "Level 1 complete!",
+            message: `Victory conditions met: block all three hostile signals while keeping the uplink and drone operational. Level 2 is now available.${unlockMessage}`
+          });
           this.updateHud();
         }
 
@@ -2217,35 +2289,108 @@
           if (this.state === "playing") {
             this.state = "paused";
             audio.setGameActive(false);
+            this.keys.left = false;
+            this.keys.right = false;
+            this.keys.up = false;
+            this.keys.down = false;
             this.keys.shield = false;
             this.drone.shieldActive = false;
             this.drone.dashTimer = 0;
             this.drone.dashing = false;
             this.drone.trailPoints = [];
-            this.showOverlay("System paused", "Defense simulation is on hold. Resume when you are ready.", "Resume defense");
+            pauseButton.setAttribute("aria-label", "Resume game");
+            pauseButton.title = "Resume (P)";
             liveBadge.textContent = "PAUSED";
             uplinkText.textContent = "HOLD";
+            this.openMenu("pause");
             this.updateHud();
           } else if (this.state === "paused") {
-            this.state = "playing";
-            audio.setGameActive(true);
-            overlay.classList.add("hidden");
-            liveBadge.textContent = this.mode === "level2" ? "LEVEL 2" : "ENGAGED";
-            uplinkText.textContent = "PROTECTED";
+            this.resume();
           }
         }
 
-        showOverlay(title, message, buttonText) {
-          freePlayButton.hidden = true;
-          resultsPanel.hidden = true;
-          overlay.classList.remove("victory");
-          overlayTitle.textContent = title;
-          overlayMessage.textContent = message;
-          startButton.textContent = buttonText;
-          overlayHint.textContent = this.state === "paused"
-            ? "PRESS P TO RESUME"
-            : "WASD / ARROWS  ·  SPACE JAM  ·  SHIFT DASH";
-          overlay.classList.remove("hidden");
+        resume() {
+          if (this.state !== "paused") return;
+          this.state = "playing";
+          audio.setGameActive(true);
+          overlay.classList.add("hidden");
+          pauseButton.setAttribute("aria-label", "Pause game");
+          pauseButton.title = "Pause (P)";
+          liveBadge.textContent = this.mode === "level2" ? "LEVEL 2" : "ENGAGED";
+          uplinkText.textContent = "PROTECTED";
+          this.updateHud();
+        }
+
+        openMenu(screen, options = {}) {
+          renderMenuScreen(screen, options);
+        }
+
+        returnToMenu(screen = "main") {
+          if (this.state === "paused") this.recordHighScore();
+          this.state = "ready";
+          audio.setGameActive(false);
+          this.keys.left = false;
+          this.keys.right = false;
+          this.keys.up = false;
+          this.keys.down = false;
+          this.keys.shield = false;
+          this.drone.shieldActive = false;
+          this.drone.dashing = false;
+          this.drone.dashTimer = 0;
+          this.drone.trailPoints = [];
+          this.drone.reset(this.width, this.height);
+          this.score = 0;
+          this.signalIntegrity = 100;
+          this.lastSignalDamage = 0;
+          this.signalDamageFlash = 0;
+          this.recoveryFlash = 0;
+          this.elapsed = 0;
+          this.screenShake = 0;
+          this.slowMotionTimer = 0;
+          this.slowMotionScale = 1;
+          this.assaultWarningTimer = 0;
+          this.comboCount = 0;
+          this.comboTimer = 0;
+          this.comboMultiplier = 1;
+          this.totalNeutralized = 0;
+          this.mode = "training";
+          this.level = 1;
+          this.trainingMode = true;
+          this.trainingStage = 0;
+          this.trainingSignalsProtected = 0;
+          this.trainingShieldTime = 0;
+          this.trainingSpawnTimer = 0;
+          this.wave = 1;
+          this.waveCount = 0;
+          this.waveTarget = this.trainingGoal;
+          this.activePowerups = { shieldBoost: 0, doubleScore: 0, energyRecharge: 0 };
+          this.enemies = [];
+          this.boss = null;
+          this.bossShots = [];
+          this.bossShockwaves = [];
+          this.powerups = [];
+          this.particles = [];
+          this.waveEffects = [];
+          this.explosions = [];
+          this.beamEffects = [];
+          this.pointerTarget = null;
+          this.trainingComplete = false;
+          this.powerupNoticeTimer = 0;
+          powerupNotice.classList.remove("visible");
+          powerupNotice.textContent = "";
+          this.tutorialTransitionToken++;
+          tutorialPanel.hidden = true;
+          bossHud.hidden = true;
+          pauseButton.disabled = true;
+          pauseButton.setAttribute("aria-label", "Pause game");
+          pauseButton.title = "Pause (P)";
+          liveBadge.textContent = "READY";
+          introHeading.textContent = "Protect the signal. Break the breach.";
+          introMessage.textContent = "Choose your mission, pilot a cyber-defense drone, and protect the communication tower from escalating signal interference.";
+          canvas.setAttribute("aria-label", "Signal Jammer arena with a central communication tower. Choose a mission from the main menu.");
+          this.openMenu(screen);
+          this.updateHud();
+          uplinkText.textContent = "STANDBY";
         }
 
         end(reason = "signal") {
@@ -2265,26 +2410,10 @@
           const outcome = reason === "drone"
             ? "Drone hull depleted."
             : "Signal integrity fell to 0%.";
-          const restartLabel = this.mode === "level2" ? "Retry Level 2"
-            : this.trainingMode ? "Retry Level 1" : "Restart free defense";
-          this.showOverlay(
-            title,
-            `${outcome} You neutralized ${this.score} hostile ${this.score === 1 ? "signal" : "signals"} through wave ${String(this.wave).padStart(2, "0")}.`,
-            restartLabel
-          );
-          overlayHint.textContent = "DEFENSE SIMULATION COMPLETE";
-          if (this.mode === "level2") {
-            this.configureSecondaryAction("training", "Replay Level 1");
-          } else if (this.trainingMode && this.progress.level2Unlocked) {
-            this.configureSecondaryAction("level2", "Continue to Level 2");
-          } else if (this.trainingMode) {
-            this.configureSecondaryAction("freeplay", "Skip to free defense");
-          } else {
-            this.configureSecondaryAction("training", "Start Level 1 training");
-          }
-          freePlayButton.hidden = false;
+          const message = `${outcome} You earned ${this.score} points through wave ${String(this.wave).padStart(2, "0")}.`;
           this.recordHighScore();
           this.updateHud();
+          this.openMenu("game-over", { title, message });
         }
 
         enemyZones() {
@@ -2697,16 +2826,12 @@
           this.burst(boss.x, boss.y, COLORS.purple, 34);
           this.addWaveEffect(boss.x, boss.y, 250, COLORS.teal, 1.05);
           this.addWaveEffect(boss.x, boss.y, 190, COLORS.purple, 0.82);
-          this.showOverlay(
-            "Interference core neutralized!",
-            `The NULLWAVE boss is defeated. The corrupted breach is sealed and the communication network is secure.${unlockMessage}`,
-            "Replay Level 2"
-          );
-          overlayHint.textContent = "FINAL BOSS DEFEATED";
-          overlay.classList.add("victory");
-          this.configureSecondaryAction("training", "Replay Level 1");
-          freePlayButton.hidden = false;
           this.recordHighScore();
+          this.openMenu("victory", {
+            unlockMessage,
+            title: "Interference core neutralized!",
+            message: `The NULLWAVE boss is defeated. The corrupted breach is sealed and the communication network is secure.${unlockMessage}`
+          });
           this.updateHud();
         }
 
@@ -3314,7 +3439,7 @@
           integrityBar.style.width = `${this.signalIntegrity}%`;
           integrityBar.parentElement.classList.toggle("low", this.signalIntegrity <= 30);
           integrityBar.parentElement.setAttribute("aria-valuenow", String(Math.ceil(this.signalIntegrity)));
-          let uplinkState = "STABLE";
+          let uplinkState = this.state === "ready" ? "STANDBY" : "STABLE";
           if (this.state === "complete") {
             uplinkState = "PROTECTED";
           } else if (this.state === "over") {
@@ -3395,6 +3520,9 @@
             const bossIntegrity = this.boss.health / this.boss.maxHealth * 100;
             objectiveValue.textContent = `${Math.ceil(bossIntegrity)}% CORE INTEGRITY`;
             waveProgress.style.width = `${100 - bossIntegrity}%`;
+          } else if (this.state === "ready") {
+            objectiveValue.textContent = "SELECT MISSION";
+            waveProgress.style.width = "0%";
           } else if (this.trainingMode) {
             let progress = 0;
             if (this.trainingStage === 1) {
@@ -4786,6 +4914,282 @@
       }
 
       const game = new Game();
+      function createMenuButton(container, label, action, variant = "", disabled = false) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = `menu-button${variant ? ` ${variant}` : ""}`;
+        button.dataset.menuAction = action;
+        button.textContent = label;
+        button.disabled = disabled;
+        container.append(button);
+        return button;
+      }
+
+      function createLevelCard(title, statusText, description, action, buttonText, disabled = false) {
+        const card = document.createElement("article");
+        const heading = document.createElement("strong");
+        const status = document.createElement("span");
+        const summary = document.createElement("p");
+        card.className = "level-card";
+        heading.textContent = title;
+        status.className = `level-status${disabled ? "" : " unlocked"}`;
+        status.textContent = statusText;
+        summary.textContent = description;
+        card.append(heading, status, summary);
+        createMenuButton(card, buttonText, action, "", disabled);
+        return card;
+      }
+
+      function createAudioSetting(labelText, settingName) {
+        const wrapper = document.createElement("label");
+        wrapper.className = "menu-setting";
+        const heading = document.createElement("span");
+        heading.className = "menu-setting-heading";
+        const label = document.createElement("span");
+        label.textContent = labelText;
+        const output = document.createElement("output");
+        const input = document.createElement("input");
+        const value = audio.settings[settingName];
+        output.value = `${Math.round(value * 100)}%`;
+        input.type = "range";
+        input.min = "0";
+        input.max = "100";
+        input.step = "1";
+        input.value = String(Math.round(value * 100));
+        input.disabled = !audio.AudioContextType || audio.contextError;
+        heading.append(label, output);
+        wrapper.append(heading, input);
+        input.addEventListener("input", () => {
+          audio.setVolume(settingName, Number(input.value) / 100, output);
+        });
+        return wrapper;
+      }
+
+      function renderMenuScreen(screen, options = {}) {
+        const screens = {
+          main: {
+            kicker: "MAIN MENU",
+            title: "G0465 Signal Jammer",
+            message: "Protect the communication network from the interference breach.",
+            hint: "SELECT AN OPTION TO CONTINUE"
+          },
+          levels: {
+            kicker: "MISSION SELECT",
+            title: "Choose your deployment",
+            message: "Select a training mission or enter the free-defense simulation.",
+            hint: "LEVEL 2 UNLOCKS AFTER COMPLETING LEVEL 1"
+          },
+          instructions: {
+            kicker: "FIELD MANUAL",
+            title: "Instructions",
+            message: "Protect the central communication tower while intercepting incoming interference.",
+            hint: "SELECT A MISSION WHEN READY"
+          },
+          settings: {
+            kicker: "SYSTEM CONFIGURATION",
+            title: "Settings",
+            message: "Adjust sound levels. Changes save automatically on this device.",
+            hint: "AUDIO SETTINGS ARE SAVED LOCALLY"
+          },
+          pause: {
+            kicker: "SIMULATION PAUSED",
+            title: "System paused",
+            message: "Your defense run is on hold. Resume when you are ready.",
+            hint: "PRESS P OR CHOOSE RESUME"
+          },
+          "game-over": {
+            kicker: "DEFENSE TERMINATED",
+            title: options.title || "Game over",
+            message: options.message || "The defense run has ended.",
+            hint: "RUN RECORD SAVED LOCALLY"
+          },
+          "level-complete": {
+            kicker: "MISSION COMPLETE",
+            title: options.title || "Level completed!",
+            message: options.message || "The communication tower is protected.",
+            hint: "LEVEL 2 UNLOCKED"
+          },
+          victory: {
+            kicker: "FINAL VICTORY",
+            title: options.title || "Interference core neutralized!",
+            message: options.message || "NULLWAVE has been defeated. The network is secure.",
+            hint: "FINAL BOSS DEFEATED"
+          }
+        };
+        const config = screens[screen];
+        if (!config) throw new RangeError(`Unknown menu screen: ${screen}`);
+
+        menuKicker.textContent = config.kicker;
+        overlayTitle.textContent = config.title;
+        overlayMessage.textContent = config.message;
+        overlayHint.textContent = config.hint;
+        menuContent.replaceChildren();
+        menuActions.replaceChildren();
+        menuActions.classList.remove("compact");
+        resultsPanel.hidden = screen !== "level-complete";
+        overlay.classList.toggle("victory", screen === "level-complete" || screen === "victory");
+
+        if (screen === "main") {
+          createMenuButton(menuActions, "Select a mission", "levels", "primary");
+          createMenuButton(menuActions, "Instructions", "instructions");
+          createMenuButton(menuActions, "Settings", "settings");
+        } else if (screen === "levels") {
+          const levelGrid = document.createElement("div");
+          levelGrid.className = "level-select-grid";
+          levelGrid.append(
+            createLevelCard("LEVEL 1 · Signal Protection", "AVAILABLE",
+              "Guided training: learn movement and protect three practice signals.",
+              "start-training", "Deploy", false),
+            createLevelCard("LEVEL 2 · Interference Battlefield",
+              game.progress.level2Unlocked ? "UNLOCKED" : "LOCKED",
+              game.progress.level2Unlocked
+                ? "Survive two breach waves, then defeat the NULLWAVE boss."
+                : "Complete Level 1 training to unlock the advanced battlefield.",
+              "start-level2", game.progress.level2Unlocked ? "Deploy" : "Locked",
+              !game.progress.level2Unlocked),
+            createLevelCard("FREE DEFENSE", "ENDLESS",
+              "An open-ended defense run with escalating hostile waves.",
+              "start-freeplay", "Deploy", false)
+          );
+          menuContent.append(levelGrid);
+          createMenuButton(menuActions, "Back to main menu", "main");
+        } else if (screen === "instructions") {
+          const list = document.createElement("ul");
+          list.className = "instruction-list";
+          [
+            ["Steer the drone", "W A S D / ARROWS"],
+            ["Move to a target with pointer", "MOUSE"],
+            ["Activate the jammer field", "HOLD SPACE"],
+            ["Dash through hostile signals", "SHIFT"],
+            ["Pause or resume the run", "P / ESC"]
+          ].forEach(([action, keys]) => {
+            const row = document.createElement("li");
+            const description = document.createElement("span");
+            const key = document.createElement("kbd");
+            description.textContent = action;
+            key.textContent = keys;
+            row.append(description, key);
+            list.append(row);
+          });
+          menuContent.append(list);
+          menuActions.classList.add("compact");
+          createMenuButton(menuActions, "Choose a mission", "levels", "primary");
+          createMenuButton(menuActions, "Back", "main");
+        } else if (screen === "settings") {
+          const settings = document.createElement("div");
+          settings.className = "settings-list";
+          const musicToggle = document.createElement("label");
+          const musicInput = document.createElement("input");
+          const musicText = document.createElement("span");
+          musicToggle.className = "menu-setting toggle";
+          musicInput.type = "checkbox";
+          musicInput.checked = audio.settings.musicEnabled;
+          musicInput.disabled = !audio.AudioContextType || audio.contextError;
+          musicText.textContent = "Cyber background music";
+          musicInput.addEventListener("change", () => audio.setMusicEnabled(musicInput.checked));
+          musicToggle.append(musicInput, musicText);
+          settings.append(
+            musicToggle,
+            createAudioSetting("Master volume", "masterVolume"),
+            createAudioSetting("Music volume", "musicVolume"),
+            createAudioSetting("Sound effects volume", "sfxVolume")
+          );
+          menuContent.append(settings);
+          menuActions.classList.add("compact");
+          createMenuButton(menuActions, "Back", "main", "primary");
+          createMenuButton(menuActions, "Choose a mission", "levels");
+        } else if (screen === "pause") {
+          createMenuButton(menuActions, "Resume defense", "resume", "primary");
+          createMenuButton(menuActions, "Restart run", "restart", "danger");
+          createMenuButton(menuActions, "Level selection", "levels");
+          createMenuButton(menuActions, "Main menu", "main");
+        } else if (screen === "game-over") {
+          createMenuButton(menuActions, "Retry run", "retry", "primary");
+          createMenuButton(menuActions, "Level selection", "levels");
+          createMenuButton(menuActions, "Main menu", "main");
+        } else if (screen === "level-complete") {
+          createMenuButton(menuActions, "Continue to Level 2", "continue-level2", "primary");
+          createMenuButton(menuActions, "Replay Level 1", "replay-training");
+          createMenuButton(menuActions, "Level selection", "levels");
+          createMenuButton(menuActions, "Main menu", "main");
+        } else if (screen === "victory") {
+          const stats = document.createElement("div");
+          stats.className = "victory-stats";
+          [
+            ["FINAL SCORE", String(game.score).padStart(5, "0")],
+            ["SURVIVAL", game.formatTime(game.elapsed)],
+            ["SIGNAL", `${Math.ceil(game.signalIntegrity)}%`]
+          ].forEach(([label, value]) => {
+            const stat = document.createElement("div");
+            const caption = document.createElement("span");
+            const number = document.createElement("strong");
+            stat.className = "victory-stat";
+            caption.textContent = label;
+            number.textContent = value;
+            stat.append(caption, number);
+            stats.append(stat);
+          });
+          menuContent.append(stats);
+          createMenuButton(menuActions, "Replay Level 2", "replay-level2", "primary");
+          createMenuButton(menuActions, "Level selection", "levels");
+          createMenuButton(menuActions, "Main menu", "main");
+        }
+
+        overlay.classList.remove("hidden");
+        overlayCard.classList.remove("screen-enter");
+        void overlayCard.offsetWidth;
+        overlayCard.classList.add("screen-enter");
+        const firstAction = overlay.querySelector(".menu-button:not(:disabled)");
+        if (firstAction) requestAnimationFrame(() => firstAction.focus({ preventScroll: true }));
+      }
+
+      function activateMenuAction(action) {
+        switch (action) {
+          case "levels":
+            game.returnToMenu("levels");
+            break;
+          case "instructions":
+            game.openMenu("instructions");
+            break;
+          case "settings":
+            game.openMenu("settings");
+            break;
+          case "main":
+            game.returnToMenu("main");
+            break;
+          case "start-training":
+          case "replay-training":
+            game.start("training");
+            break;
+          case "start-level2":
+          case "continue-level2":
+          case "replay-level2":
+            game.start("level2");
+            break;
+          case "start-freeplay":
+            game.start("freeplay");
+            break;
+          case "resume":
+            game.resume();
+            break;
+          case "restart":
+          case "retry":
+            game.start(game.mode);
+            break;
+          default:
+            console.warn(`Unknown menu action: ${action}`);
+        }
+      }
+
+      game.openMenu("main");
+      overlay.addEventListener("click", (event) => {
+        if (!(event.target instanceof Element)) return;
+        const button = event.target.closest("[data-menu-action]");
+        if (button instanceof HTMLButtonElement && !button.disabled) {
+          activateMenuAction(button.dataset.menuAction);
+        }
+      });
+
       muteButton.addEventListener("click", () => audio.setMuted(!audio.settings.muted));
       musicEnabledInput.addEventListener("change", () => audio.setMusicEnabled(musicEnabledInput.checked));
       masterVolumeInput.addEventListener("input", () => {
@@ -4806,15 +5210,21 @@
       };
 
       window.addEventListener("keydown", (event) => {
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault();
-        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d"].includes(event.key.toLowerCase())) {
-          game.pointerTarget = null;
+        const movementKeys = ["arrowleft", "arrowright", "arrowup", "arrowdown", "w", "a", "s", "d"];
+        if (game.state === "playing" && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(event.key)) {
+          event.preventDefault();
         }
-        setKey(event.key, true);
-        if (!event.repeat && event.key === "Shift") game.drone.startDash(game);
+        if (game.state === "playing" && movementKeys.includes(event.key.toLowerCase())) {
+          game.pointerTarget = null;
+          setKey(event.key, true);
+        }
+        if (game.state === "playing" && [" ", "Spacebar"].includes(event.key)) setKey(event.key, true);
+        if (game.state === "playing" && !event.repeat && event.key === "Shift") game.drone.startDash(game);
         if (!event.repeat && event.key.toLowerCase() === "p") game.pause();
-        if (!event.repeat && (event.key === "Enter" || event.key === " ") && game.state !== "playing" && game.state !== "paused") {
-          game.start(game.mode);
+        if (!event.repeat && event.key === "Escape") {
+          if (game.state === "playing") game.pause();
+          else if (game.state === "paused") game.resume();
+          else game.returnToMenu("main");
         }
       });
       window.addEventListener("keyup", (event) => setKey(event.key, false));
@@ -4826,11 +5236,6 @@
         game.keys.shield = false;
         if (game.state === "playing") game.pause();
       });
-      startButton.addEventListener("click", () => {
-        if (game.state === "paused") game.pause();
-        else game.start(game.mode);
-      });
-      freePlayButton.addEventListener("click", () => game.start(game.secondaryStartMode));
       pauseButton.addEventListener("click", () => game.pause());
       canvas.addEventListener("pointermove", (event) => {
         const bounds = canvas.getBoundingClientRect();
