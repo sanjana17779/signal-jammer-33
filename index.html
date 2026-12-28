@@ -847,6 +847,8 @@
           this.enemies = [];
           this.particles = [];
           this.waveEffects = [];
+          this.explosions = [];
+          this.beamEffects = [];
           this.stars = [];
           this.drone = new PlayerDrone();
           this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -908,6 +910,8 @@
           this.enemies = [];
           this.particles = [];
           this.waveEffects = [];
+          this.explosions = [];
+          this.beamEffects = [];
           this.keys.shield = false;
           this.pointerTarget = null;
           this.drone.reset(this.width, this.height);
@@ -1005,7 +1009,14 @@
             turnTimer: random(0.12, 0.3),
             wanderGoal: random(-1, 1),
             wanderOffset: 0,
-            shieldHitCooldown: 0
+            shieldHitCooldown: 0,
+            rotation: random(0, Math.PI * 2),
+            rotationSpeed: type === "drone" ? random(2.4, 4.2)
+              : type === "particle" ? random(3, 5)
+                : type === "heavy" ? random(0.55, 1.1) : 0,
+            depthScale: 0.72,
+            motionTilt: 0,
+            trailTimer: random(0, 0.06)
           });
         }
 
@@ -1041,17 +1052,50 @@
             enemy.vx = (enemy.x - previousX) / dt;
             enemy.vy = (enemy.y - previousY) / dt;
           }
+          enemy.rotation = (enemy.rotation + enemy.rotationSpeed * dt) % (Math.PI * 2);
+          enemy.depthScale = 0.72 + clamp(enemy.y / this.height, 0, 1) * 0.46;
+          enemy.motionTilt = clamp(enemy.vx / Math.max(1, enemy.speed), -1, 1);
+          enemy.trailTimer -= dt;
+          if (enemy.trailTimer <= 0) {
+            this.particles.push({
+              x: enemy.x, y: enemy.y,
+              vx: -enemy.vx * 0.09 + random(-12, 12),
+              vy: -enemy.vy * 0.09 + random(-12, 12),
+              life: 0.2, maxLife: 0.2, color: enemy.color,
+              radius: random(1.2, 2.4), trail: true
+            });
+            enemy.trailTimer = 0.065;
+          }
         }
 
         burst(x, y, color, count) {
           for (let i = 0; i < count; i++) {
             const angle = random(0, Math.PI * 2);
-            const speed = random(35, 150);
+            const speed = random(55, 220);
+            const life = random(0.34, 0.82);
             this.particles.push({
               x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
-              life: random(0.22, 0.52), maxLife: 0.52, color, radius: random(1, 2.5)
+              life, maxLife: life, color, radius: random(1.3, 3.6),
+              gravity: random(-15, 110), rotation: random(0, Math.PI * 2),
+              spin: random(-9, 9), trail: i % 3 === 0, shard: i % 4 === 0
             });
           }
+        }
+
+        createExplosion(x, y, color, maxRadius) {
+          if (this.explosions.length >= 24) this.explosions.shift();
+          this.explosions.push({
+            x, y, color, maxRadius, life: 0.44, duration: 0.44,
+            rotation: random(0, Math.PI * 2)
+          });
+        }
+
+        addBeamEffect(x1, y1, x2, y2, color, duration = 0.22) {
+          if (this.beamEffects.length >= 18) this.beamEffects.shift();
+          this.beamEffects.push({
+            x1, y1, x2, y2, color, duration, life: duration,
+            phase: random(0, Math.PI * 2)
+          });
         }
 
         towerPosition() {
@@ -1071,6 +1115,7 @@
           this.lastSignalDamage = this.elapsed;
           this.signalDamageFlash = 1.25;
           this.recoveryFlash = 0;
+          this.createExplosion(x, y, COLORS.red, 64 + amount * 0.45);
           this.burst(x, y, COLORS.red, 15);
           this.addWaveEffect(x, y, 92, COLORS.red, 0.5);
           if (this.signalIntegrity === 0) this.end();
@@ -1109,6 +1154,9 @@
         neutralizeEnemy(enemy) {
           this.score += enemy.scoreValue;
           this.waveCount++;
+          const blastSize = enemy.type === "heavy" ? 108 : enemy.type === "wave" ? 84 : 62;
+          this.createExplosion(enemy.x, enemy.y, enemy.color, blastSize);
+          this.screenShake = Math.max(this.screenShake, enemy.type === "heavy" ? 3.2 : 1.6);
           this.burst(enemy.x, enemy.y, enemy.color, enemy.type === "wave" ? 20 : 12);
           if (this.waveCount >= this.waveTarget) {
             this.wave++;
@@ -1136,6 +1184,8 @@
           if (this.state !== "playing") {
             this.updateParticles(dt * 0.45);
             this.updateWaveEffects(dt * 0.45);
+            this.updateExplosionEffects(dt * 0.45);
+            this.updateBeamEffects(dt * 0.45);
             return;
           }
           this.elapsed += dt;
@@ -1176,6 +1226,7 @@
               continue;
             }
             if (towerDistance < this.towerCollisionRadius + enemy.collisionRadius) {
+              this.addBeamEffect(enemy.x, enemy.y, tower.x, tower.y, enemy.color, 0.28);
               this.enemies.splice(i, 1);
               if (this.isTowerProtected()) {
                 this.neutralizeEnemy(enemy);
@@ -1188,6 +1239,7 @@
               continue;
             }
             if (droneDistance < contactRadius) {
+              this.addBeamEffect(enemy.x, enemy.y, this.drone.x, this.drone.y, enemy.color, 0.2);
               this.enemies.splice(i, 1);
               if (this.drone.invulnerability === 0) {
                 this.drone.invulnerability = 1.15;
@@ -1202,6 +1254,7 @@
             if (this.state !== "playing") break;
             if (this.enemies[i].y > this.height - 26) {
               const enemy = this.enemies[i];
+              this.addBeamEffect(enemy.x, enemy.y, enemy.x, this.height - 22, enemy.color, 0.24);
               this.enemies.splice(i, 1);
               this.damageSignal(enemy.x, this.height - 22, enemy.damage);
               if (this.state !== "playing") break;
@@ -1209,6 +1262,8 @@
           }
           if (this.state === "playing") this.recoverSignal(dt);
           this.updateParticles(dt);
+          this.updateExplosionEffects(dt);
+          this.updateBeamEffects(dt);
           this.updateHud();
         }
 
@@ -1217,10 +1272,27 @@
             const particle = this.particles[i];
             particle.x += particle.vx * dt;
             particle.y += particle.vy * dt;
-            particle.vx *= 0.985;
-            particle.vy *= 0.985;
+            particle.vy += (particle.gravity || 0) * dt;
+            particle.rotation = (particle.rotation || 0) + (particle.spin || 0) * dt;
+            const drag = Math.pow(0.985, dt * 60);
+            particle.vx *= drag;
+            particle.vy *= drag;
             particle.life -= dt;
             if (particle.life <= 0) this.particles.splice(i, 1);
+          }
+        }
+
+        updateExplosionEffects(dt) {
+          for (let i = this.explosions.length - 1; i >= 0; i--) {
+            this.explosions[i].life -= dt;
+            if (this.explosions[i].life <= 0) this.explosions.splice(i, 1);
+          }
+        }
+
+        updateBeamEffects(dt) {
+          for (let i = this.beamEffects.length - 1; i >= 0; i--) {
+            this.beamEffects[i].life -= dt;
+            if (this.beamEffects[i].life <= 0) this.beamEffects.splice(i, 1);
           }
         }
 
@@ -1633,6 +1705,10 @@
           const pulse = 0.78 + Math.sin(time * 5 + enemy.phase) * 0.22;
           ctx.save();
           ctx.translate(enemy.x, enemy.y);
+          ctx.rotate(enemy.rotation + enemy.motionTilt * 0.1);
+          const perspective = 0.72 + clamp(enemy.y / this.height, 0, 1) * 0.25;
+          ctx.transform(1, 0, enemy.motionTilt * 0.16, 1, 0, 0);
+          ctx.scale(enemy.depthScale, enemy.depthScale * perspective);
           ctx.shadowColor = color;
           ctx.strokeStyle = color;
           ctx.lineWidth = 1.5;
@@ -1671,7 +1747,6 @@
             ctx.fillRect(enemy.radius * 0.8, -enemy.radius * 0.7, 2, 2);
             ctx.fillRect(-enemy.radius * 0.9, enemy.radius * 0.8, 2, 2);
           } else {
-            ctx.rotate(Math.sin(time * 2 + enemy.phase) * 0.16);
             ctx.beginPath();
             if (enemy.type === "heavy") {
               ctx.moveTo(0, -enemy.radius - 2); ctx.lineTo(enemy.radius + 2, 0);
@@ -1693,6 +1768,20 @@
               ctx.lineTo(0, enemy.radius * 1.4);
               ctx.lineTo(enemy.radius * 1.7, enemy.radius * 0.8);
               ctx.stroke();
+              ctx.globalAlpha = 0.88;
+              ctx.shadowColor = color;
+              ctx.shadowBlur = 10;
+              for (let side = -1; side <= 1; side += 2) {
+                ctx.save();
+                ctx.translate(side * enemy.radius * 1.05, -1);
+                ctx.rotate(time * (side * 8) + enemy.phase);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, enemy.radius * 0.62, 2, 0, 0, Math.PI * 2);
+                ctx.moveTo(-enemy.radius * 0.62, 0);
+                ctx.lineTo(enemy.radius * 0.62, 0);
+                ctx.stroke();
+                ctx.restore();
+              }
             }
           }
           if (enemy.maxHealth > 1) {
@@ -1706,6 +1795,70 @@
             ctx.stroke();
           }
           ctx.restore();
+        }
+
+        drawExplosionEffects(context) {
+          this.explosions.forEach((effect) => {
+            const progress = 1 - effect.life / effect.duration;
+            const fade = Math.max(0, 1 - progress);
+            const radius = 4 + effect.maxRadius * (1 - Math.pow(1 - progress, 2));
+            context.save();
+            context.globalAlpha = fade * 0.34;
+            context.shadowColor = effect.color;
+            context.shadowBlur = 28 * fade;
+            const glow = context.createRadialGradient(effect.x, effect.y, 0, effect.x, effect.y, radius);
+            glow.addColorStop(0, "#ffffff");
+            glow.addColorStop(0.16, effect.color);
+            glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+            context.fillStyle = glow;
+            context.fillRect(effect.x - radius, effect.y - radius, radius * 2, radius * 2);
+
+            context.translate(effect.x, effect.y);
+            context.rotate(effect.rotation + progress * 0.8);
+            context.globalAlpha = fade * 0.8;
+            context.strokeStyle = effect.color;
+            context.lineWidth = Math.max(0.8, 2.4 * fade);
+            context.shadowBlur = 16 * fade;
+            context.beginPath();
+            context.arc(0, 0, radius, 0, Math.PI * 2);
+            context.stroke();
+            context.globalAlpha = fade * 0.58;
+            context.lineWidth = Math.max(0.6, fade);
+            context.beginPath();
+            context.arc(0, 0, radius * 0.72, Math.PI * 0.08, Math.PI * 1.18);
+            context.stroke();
+            context.restore();
+          });
+        }
+
+        drawBeamEffects(context, time) {
+          this.beamEffects.forEach((beam) => {
+            const fade = Math.max(0, beam.life / beam.duration);
+            const flicker = 0.8 + Math.sin(time * 75 + beam.phase) * 0.2;
+            context.save();
+            context.globalAlpha = fade * flicker;
+            context.lineCap = "round";
+            context.shadowColor = beam.color;
+            context.shadowBlur = 18 * fade;
+            context.strokeStyle = beam.color;
+            context.lineWidth = 5 * fade + 0.5;
+            context.beginPath();
+            context.moveTo(beam.x1, beam.y1);
+            context.lineTo(beam.x2, beam.y2);
+            context.stroke();
+            context.strokeStyle = "#ecfcff";
+            context.lineWidth = 1.4 * fade;
+            context.shadowBlur = 8 * fade;
+            context.beginPath();
+            context.moveTo(beam.x1, beam.y1);
+            context.lineTo(beam.x2, beam.y2);
+            context.stroke();
+            context.fillStyle = beam.color;
+            context.beginPath();
+            context.arc(beam.x2, beam.y2, 2 + 5 * fade, 0, Math.PI * 2);
+            context.fill();
+            context.restore();
+          });
         }
 
         drawWaveEffects(context) {
@@ -1739,11 +1892,15 @@
               Math.cos(time * 47) * this.screenShake * 0.72);
           }
           this.enemies.forEach((enemy) => this.drawEnemy(enemy, time));
+          this.drawBeamEffects(ctx, time);
+          this.drawExplosionEffects(ctx);
           this.drawWaveEffects(ctx);
           this.particles.forEach((particle) => {
             ctx.save();
             ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
             ctx.fillStyle = particle.color;
+            ctx.shadowColor = particle.color;
+            ctx.shadowBlur = particle.trail || particle.shard ? 12 : 5;
             if (particle.trail) {
               ctx.strokeStyle = particle.color;
               ctx.lineWidth = particle.radius;
@@ -1754,6 +1911,15 @@
               ctx.moveTo(particle.x, particle.y);
               ctx.lineTo(particle.x - particle.vx * 0.035, particle.y - particle.vy * 0.035);
               ctx.stroke();
+            } else if (particle.shard) {
+              ctx.translate(particle.x, particle.y);
+              ctx.rotate(particle.rotation || 0);
+              ctx.beginPath();
+              ctx.moveTo(-particle.radius, -particle.radius * 0.45);
+              ctx.lineTo(particle.radius * 1.2, 0);
+              ctx.lineTo(-particle.radius * 0.25, particle.radius);
+              ctx.closePath();
+              ctx.fill();
             } else {
               ctx.beginPath(); ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2); ctx.fill();
             }
