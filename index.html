@@ -329,7 +329,7 @@
           <div class="arena-readout">SECTOR <strong>07-A</strong></div>
           <div class="arena-readout">UPLINK <strong id="uplinkText">STANDBY</strong></div>
         </div>
-        <canvas id="gameCanvas" aria-label="Game field. Move the jammer and intercept incoming signals."></canvas>
+        <canvas id="gameCanvas" aria-label="Game field. Pilot the defense drone and intercept incoming signals."></canvas>
         <div class="scanline"></div>
         <div class="overlay" id="gameOverlay">
           <div class="overlay-card">
@@ -337,9 +337,9 @@
               <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 4.5 6v5.2c0 4.7 3.2 8.3 7.5 9.8 4.3-1.5 7.5-5.1 7.5-9.8V6L12 3Z" stroke="currentColor" stroke-width="1.5"/><path d="M8.5 12h2l1.3-3 1.4 6 1.2-3h1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
             </div>
             <h3 id="overlayTitle">Perimeter breach detected</h3>
-            <p id="overlayMessage">Take control of the jammer and intercept hostile signals before they hit the network core.</p>
+            <p id="overlayMessage">Pilot your defense drone and intercept hostile signals before they reach the network core.</p>
             <button class="primary-button" id="startButton">Initialize defense</button>
-            <span class="overlay-hint" id="overlayHint">MOVE: A / D OR ARROWS &nbsp;·&nbsp; JAM: SPACE OR CLICK</span>
+            <span class="overlay-hint" id="overlayHint">FLIGHT: WASD / ARROWS &nbsp;·&nbsp; FIRE: SPACE OR CLICK</span>
           </div>
         </div>
       </div>
@@ -361,12 +361,12 @@
 
         <section class="sidebar-card">
           <div class="section-heading"><h3 class="section-label">Controls</h3></div>
-          <div class="control-row"><span>Move jammer</span><span class="key-group"><kbd>A</kbd><kbd>D</kbd></span></div>
-          <div class="control-row"><span>Alternative</span><span class="key-group"><kbd>←</kbd><kbd>→</kbd></span></div>
-          <div class="control-row"><span>Fire jammer</span><kbd>SPACE</kbd></div>
+          <div class="control-row"><span>Steer drone</span><span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
+          <div class="control-row"><span>Arrow controls</span><span class="key-group"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span></div>
+          <div class="control-row"><span>Fire pulse</span><kbd>SPACE</kbd></div>
           <div class="control-row"><span>Pause / resume</span><kbd>P</kbd></div>
           <div class="divider"></div>
-          <p class="mission-note"><strong>Protocol:</strong> Intercept the red hostile packets. Letting one through reduces core integrity. Signals get faster with every wave.</p>
+          <p class="mission-note"><strong>Protocol:</strong> Intercept red hostiles and avoid direct impacts. Breaches and collisions reduce core integrity. Threats accelerate each wave.</p>
         </section>
       </aside>
     </section>
@@ -409,55 +409,178 @@
       const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
       const random = (min, max) => Math.random() * (max - min) + min;
 
-      class Jammer {
+      class PlayerDrone {
         constructor() {
           this.x = 0;
           this.y = 0;
-          this.radius = 13;
-          this.speed = 340;
+          this.radius = 17;
+          this.speed = 300;
+          this.velocityX = 0;
+          this.velocityY = 0;
+          this.rotation = -Math.PI / 2;
           this.cooldown = 0;
+          this.invulnerability = 0;
         }
 
         reset(width, height) {
           this.x = width / 2;
-          this.y = height - 43;
+          this.y = height - 72;
+          this.velocityX = 0;
+          this.velocityY = 0;
+          this.rotation = -Math.PI / 2;
           this.cooldown = 0;
+          this.invulnerability = 0;
         }
 
         update(dt, game) {
-          const direction = (game.keys.right ? 1 : 0) - (game.keys.left ? 1 : 0);
-          if (direction) this.x += direction * this.speed * dt;
-          this.x = clamp(this.x, this.radius + 10, game.width - this.radius - 10);
+          let directionX = (game.keys.right ? 1 : 0) - (game.keys.left ? 1 : 0);
+          let directionY = (game.keys.down ? 1 : 0) - (game.keys.up ? 1 : 0);
+          if (!directionX && !directionY && game.pointerTarget) {
+            const dx = game.pointerTarget.x - this.x;
+            const dy = game.pointerTarget.y - this.y;
+            const distance = Math.hypot(dx, dy);
+            if (distance > 4) {
+              directionX = dx / distance;
+              directionY = dy / distance;
+            } else {
+              game.pointerTarget = null;
+            }
+          }
+          const directionLength = Math.hypot(directionX, directionY);
+          if (directionLength > 1) {
+            directionX /= directionLength;
+            directionY /= directionLength;
+          }
+
+          const smoothing = 1 - Math.exp(-11 * dt);
+          this.velocityX += (directionX * this.speed - this.velocityX) * smoothing;
+          this.velocityY += (directionY * this.speed - this.velocityY) * smoothing;
+          this.x += this.velocityX * dt;
+          this.y += this.velocityY * dt;
+          const minX = this.radius + 10;
+          const maxX = game.width - this.radius - 10;
+          const minY = 54;
+          const maxY = game.height - this.radius - 29;
+          if (this.x < minX || this.x > maxX) this.velocityX = 0;
+          if (this.y < minY || this.y > maxY) this.velocityY = 0;
+          this.x = clamp(this.x, minX, maxX);
+          this.y = clamp(this.y, minY, maxY);
+
+          if (directionLength > 0) {
+            const targetRotation = Math.atan2(directionY, directionX);
+            const angleDelta = Math.atan2(
+              Math.sin(targetRotation - this.rotation),
+              Math.cos(targetRotation - this.rotation)
+            );
+            this.rotation += angleDelta * (1 - Math.exp(-13 * dt));
+          }
           this.cooldown = Math.max(0, this.cooldown - dt);
+          this.invulnerability = Math.max(0, this.invulnerability - dt);
           if (game.keys.fire && this.cooldown === 0) {
-            game.bolts.push({ x: this.x, y: this.y - 15, speed: 500, radius: 2.5 });
+            const noseX = Math.cos(this.rotation);
+            const noseY = Math.sin(this.rotation);
+            game.bolts.push({
+              x: this.x + noseX * 21,
+              y: this.y + noseY * 21,
+              vx: noseX * 500,
+              vy: noseY * 500,
+              radius: 2.5
+            });
             this.cooldown = 0.22;
           }
         }
 
         draw(context, time) {
           context.save();
-          context.translate(this.x, this.y);
-          context.shadowColor = COLORS.teal;
-          context.shadowBlur = 18;
-          context.strokeStyle = COLORS.teal;
-          context.lineWidth = 1.6;
+          const hover = Math.sin(time * 2.7) * 2;
+          context.translate(this.x, this.y + hover);
+          if (this.invulnerability > 0 && Math.floor(time * 18) % 2 === 0) {
+            context.globalAlpha = 0.42;
+          }
+          context.rotate(this.rotation + Math.PI / 2);
+
+          const engineFlicker = 7 + Math.sin(time * 18) * 2;
+          const exhaust = context.createLinearGradient(0, 12, 0, 12 + engineFlicker);
+          exhaust.addColorStop(0, "rgba(84, 233, 255, 0.8)");
+          exhaust.addColorStop(1, "rgba(84, 233, 255, 0)");
+          context.fillStyle = exhaust;
           context.beginPath();
-          context.moveTo(0, -15);
-          context.lineTo(13, 9);
-          context.lineTo(5, 6);
-          context.lineTo(0, 11);
-          context.lineTo(-5, 6);
-          context.lineTo(-13, 9);
+          context.moveTo(-4, 10);
+          context.lineTo(0, 12 + engineFlicker);
+          context.lineTo(4, 10);
+          context.closePath();
+          context.fill();
+
+          context.shadowColor = COLORS.purple;
+          context.shadowBlur = 20;
+          context.strokeStyle = COLORS.purple;
+          context.lineWidth = 1.4;
+          context.beginPath();
+          context.moveTo(0, -22);
+          context.lineTo(19, -3);
+          context.lineTo(15, 8);
+          context.lineTo(7, 5);
+          context.lineTo(0, 14);
+          context.lineTo(-7, 5);
+          context.lineTo(-15, 8);
+          context.lineTo(-19, -3);
           context.closePath();
           context.stroke();
-          context.fillStyle = "rgba(84, 233, 255, 0.12)";
+          context.fillStyle = "rgba(113, 103, 255, 0.18)";
           context.fill();
-          context.shadowBlur = 8;
-          context.fillStyle = COLORS.lime;
+
+          context.shadowColor = COLORS.teal;
+          context.shadowBlur = 14;
+          context.strokeStyle = COLORS.teal;
+          context.lineWidth = 1;
           context.beginPath();
-          context.arc(0, 0, 2.5 + Math.sin(time * 9) * 0.7, 0, Math.PI * 2);
+          context.moveTo(0, -18);
+          context.lineTo(11, -3);
+          context.lineTo(6, 2);
+          context.lineTo(-6, 2);
+          context.lineTo(-11, -3);
+          context.closePath();
+          context.stroke();
+
+          context.shadowBlur = 0;
+          context.fillStyle = "rgba(79, 159, 255, 0.28)";
+          context.fillRect(-2, -17, 4, 10);
+          context.strokeStyle = "rgba(84, 233, 255, 0.75)";
+          context.beginPath();
+          context.moveTo(-15, 5);
+          context.lineTo(-9, 2);
+          context.moveTo(15, 5);
+          context.lineTo(9, 2);
+          context.stroke();
+
+          const corePulse = 1 + Math.sin(time * 5) * 0.12;
+          context.shadowColor = COLORS.teal;
+          context.shadowBlur = 17;
+          context.fillStyle = "rgba(84, 233, 255, 0.18)";
+          context.beginPath();
+          context.arc(0, 0, 6 * corePulse, 0, Math.PI * 2);
           context.fill();
+          context.strokeStyle = COLORS.teal;
+          context.lineWidth = 1.2;
+          context.beginPath();
+          context.arc(0, 0, 4.2 * corePulse, time * 1.7, time * 1.7 + Math.PI * 1.55);
+          context.stroke();
+          context.shadowBlur = 8;
+          context.fillStyle = "#e8ffff";
+          context.beginPath();
+          context.arc(0, 0, 2.3 * corePulse, 0, Math.PI * 2);
+          context.fill();
+
+          if (this.invulnerability > 0) {
+            context.globalAlpha = 0.48 + Math.sin(time * 22) * 0.18;
+            context.strokeStyle = COLORS.teal;
+            context.lineWidth = 1;
+            context.shadowColor = COLORS.teal;
+            context.shadowBlur = 14;
+            context.beginPath();
+            context.ellipse(0, 0, 25, 30, 0, 0, Math.PI * 2);
+            context.stroke();
+          }
           context.restore();
         }
       }
@@ -477,13 +600,13 @@
           this.spawnTimer = 0;
           this.elapsed = 0;
           this.lastFrame = 0;
-          this.keys = { left: false, right: false, fire: false };
+          this.keys = { left: false, right: false, up: false, down: false, fire: false };
           this.pointerTarget = null;
           this.enemies = [];
           this.bolts = [];
           this.particles = [];
           this.stars = [];
-          this.jammer = new Jammer();
+          this.drone = new PlayerDrone();
           this.resizeObserver = new ResizeObserver(() => this.resize());
           this.resizeObserver.observe(canvas.parentElement);
           this.resize();
@@ -523,8 +646,8 @@
             alpha: random(0.18, 0.65),
             phase: random(0, Math.PI * 2)
           }));
-          this.jammer.x = clamp(this.jammer.x || this.width / 2, 20, this.width - 20);
-          this.jammer.y = this.height - 43;
+          this.drone.x = clamp(this.drone.x || this.width / 2, this.drone.radius + 10, this.width - this.drone.radius - 10);
+          this.drone.y = clamp(this.drone.y || this.height - 72, 54, this.height - this.drone.radius - 29);
         }
 
         start() {
@@ -540,7 +663,8 @@
           this.bolts = [];
           this.particles = [];
           this.keys.fire = false;
-          this.jammer.reset(this.width, this.height);
+          this.pointerTarget = null;
+          this.drone.reset(this.width, this.height);
           overlay.classList.add("hidden");
           pauseButton.disabled = false;
           liveBadge.textContent = "ENGAGED";
@@ -568,7 +692,7 @@
           startButton.textContent = buttonText;
           overlayHint.textContent = this.state === "paused"
             ? "PRESS P TO RESUME"
-            : "MOVE: A / D OR ARROWS  ·  JAM: SPACE OR CLICK";
+            : "FLIGHT: WASD / ARROWS  ·  FIRE: SPACE OR CLICK";
           overlay.classList.remove("hidden");
         }
 
@@ -617,12 +741,7 @@
             return;
           }
           this.elapsed += dt;
-          if (this.pointerTarget !== null && !this.keys.left && !this.keys.right) {
-            const delta = this.pointerTarget - this.jammer.x;
-            this.jammer.x += clamp(delta, -this.jammer.speed * dt, this.jammer.speed * dt);
-            if (Math.abs(delta) < 2) this.pointerTarget = null;
-          }
-          this.jammer.update(dt, this);
+          this.drone.update(dt, this);
           this.spawnTimer -= dt;
           if (this.spawnTimer <= 0) {
             this.spawnEnemy();
@@ -631,8 +750,11 @@
 
           for (let i = this.bolts.length - 1; i >= 0; i--) {
             const bolt = this.bolts[i];
-            bolt.y -= bolt.speed * dt;
-            if (bolt.y < -10) this.bolts.splice(i, 1);
+            bolt.x += bolt.vx * dt;
+            bolt.y += bolt.vy * dt;
+            if (bolt.x < -10 || bolt.x > this.width + 10 || bolt.y < -10 || bolt.y > this.height + 10) {
+              this.bolts.splice(i, 1);
+            }
           }
 
           for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -647,6 +769,26 @@
               if (!this.integrity) {
                 this.end();
                 break;
+              }
+            }
+          }
+
+          for (let i = this.enemies.length - 1; i >= 0; i--) {
+            const enemy = this.enemies[i];
+            const dx = enemy.x - this.drone.x;
+            const dy = enemy.y - this.drone.y;
+            const contactRadius = enemy.radius + this.drone.radius;
+            if (dx * dx + dy * dy < contactRadius * contactRadius) {
+              this.enemies.splice(i, 1);
+              this.burst(enemy.x, enemy.y, COLORS.red, 14);
+              if (this.drone.invulnerability === 0) {
+                this.integrity = Math.max(0, this.integrity - 1);
+                this.drone.invulnerability = 1.15;
+                this.burst(this.drone.x, this.drone.y, COLORS.teal, 10);
+                if (!this.integrity) {
+                  this.end();
+                  break;
+                }
               }
             }
           }
@@ -941,7 +1083,13 @@
             ctx.shadowColor = COLORS.teal;
             ctx.shadowBlur = 12;
             ctx.lineWidth = 2.5;
-            ctx.beginPath(); ctx.moveTo(bolt.x, bolt.y + 9); ctx.lineTo(bolt.x, bolt.y - 7); ctx.stroke();
+            const length = Math.hypot(bolt.vx, bolt.vy) || 1;
+            const directionX = bolt.vx / length;
+            const directionY = bolt.vy / length;
+            ctx.beginPath();
+            ctx.moveTo(bolt.x - directionX * 8, bolt.y - directionY * 8);
+            ctx.lineTo(bolt.x + directionX * 6, bolt.y + directionY * 6);
+            ctx.stroke();
             ctx.restore();
           });
           this.particles.forEach((particle) => {
@@ -950,7 +1098,7 @@
             ctx.beginPath(); ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2); ctx.fill();
           });
           ctx.globalAlpha = 1;
-          this.jammer.draw(ctx, time);
+          this.drone.draw(ctx, time);
         }
 
         loop(timestamp) {
@@ -966,11 +1114,16 @@
       const setKey = (key, isDown) => {
         if (key === "ArrowLeft" || key.toLowerCase() === "a") game.keys.left = isDown;
         if (key === "ArrowRight" || key.toLowerCase() === "d") game.keys.right = isDown;
+        if (key === "ArrowUp" || key.toLowerCase() === "w") game.keys.up = isDown;
+        if (key === "ArrowDown" || key.toLowerCase() === "s") game.keys.down = isDown;
         if (key === " " || key === "Spacebar") game.keys.fire = isDown;
       };
 
       window.addEventListener("keydown", (event) => {
-        if (["ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " "].includes(event.key)) event.preventDefault();
+        if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "w", "a", "s", "d"].includes(event.key.toLowerCase())) {
+          game.pointerTarget = null;
+        }
         setKey(event.key, true);
         if (!event.repeat && event.key.toLowerCase() === "p") game.pause();
         if (!event.repeat && (event.key === "Enter" || event.key === " ") && game.state !== "playing" && game.state !== "paused") game.start();
@@ -979,6 +1132,8 @@
       window.addEventListener("blur", () => {
         game.keys.left = false;
         game.keys.right = false;
+        game.keys.up = false;
+        game.keys.down = false;
         game.keys.fire = false;
         if (game.state === "playing") game.pause();
       });
@@ -989,7 +1144,10 @@
       pauseButton.addEventListener("click", () => game.pause());
       canvas.addEventListener("pointermove", (event) => {
         const bounds = canvas.getBoundingClientRect();
-        game.pointerTarget = event.clientX - bounds.left;
+        game.pointerTarget = {
+          x: event.clientX - bounds.left,
+          y: event.clientY - bounds.top
+        };
       });
       canvas.addEventListener("pointerdown", (event) => {
         if (game.state !== "playing") return;
