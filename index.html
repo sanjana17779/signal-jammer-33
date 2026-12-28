@@ -183,6 +183,28 @@
       transition: opacity .2s, visibility .2s;
     }
     .overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .powerup-notice {
+      position: absolute;
+      z-index: 2;
+      left: 50%;
+      bottom: 20px;
+      max-width: calc(100% - 32px);
+      padding: 9px 14px;
+      color: #e8fbff;
+      border: 1px solid var(--notice-color, var(--teal));
+      border-radius: 7px;
+      background: rgba(8, 11, 30, .9);
+      box-shadow: 0 0 22px rgba(84, 233, 255, .18);
+      font: 10px Consolas, "Courier New", monospace;
+      letter-spacing: .08em;
+      text-align: center;
+      text-transform: uppercase;
+      opacity: 0;
+      transform: translate(-50%, 8px);
+      transition: opacity .2s, transform .2s;
+      pointer-events: none;
+    }
+    .powerup-notice.visible { opacity: 1; transform: translate(-50%, 0); }
     .overlay-card {
       width: min(420px, 100%);
       text-align: center;
@@ -252,6 +274,22 @@
     .telemetry-cell .label { color: #8e92bd; font-size: 8px; letter-spacing: .08em; }
     .telemetry-cell .value { color: #c9f8ff; font: 12px Consolas, "Courier New", monospace; }
     .telemetry-cell .value.threat { color: #ff8290; text-shadow: 0 0 8px rgba(255, 101, 115, .65); animation: threat-pulse 1s ease-in-out infinite alternate; }
+    .powerup-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+    .powerup-idle, .boost-chip {
+      padding: 5px 7px;
+      border: 1px solid rgba(126, 145, 255, .16);
+      border-radius: 5px;
+      color: #8e92bd;
+      background: rgba(18, 22, 49, .72);
+      font: 8px Consolas, "Courier New", monospace;
+      letter-spacing: .06em;
+    }
+    .boost-chip { display: inline-flex; align-items: center; gap: 6px; color: #dce8ff; }
+    .boost-chip[hidden] { display: none; }
+    .boost-chip strong { font-weight: 600; }
+    .boost-shield { border-color: rgba(84, 233, 255, .45); color: #9af4ff; box-shadow: 0 0 9px rgba(84, 233, 255, .13); }
+    .boost-score { border-color: rgba(161, 108, 255, .5); color: #cbb0ff; box-shadow: 0 0 9px rgba(161, 108, 255, .14); }
+    .boost-energy { border-color: rgba(169, 139, 255, .5); color: #d0c4ff; box-shadow: 0 0 9px rgba(169, 139, 255, .14); }
     .cyber-meter {
       position: relative;
       height: 7px;
@@ -389,6 +427,7 @@
         </div>
         <canvas id="gameCanvas" aria-label="Game field. Pilot the defense drone and intercept incoming signals."></canvas>
         <div class="scanline"></div>
+        <div class="powerup-notice" id="powerupNotice" aria-live="polite" aria-atomic="true"></div>
         <div class="overlay" id="gameOverlay">
           <div class="overlay-card">
             <div class="overlay-icon" aria-hidden="true">
@@ -421,6 +460,12 @@
           <div class="energy-meter" aria-label="Signal jammer energy"><span id="energyBar"></span></div>
           <div class="hud-row"><span class="label">FIELD STATUS</span><span class="value" id="shieldStatus">READY</span></div>
           <div class="hud-row"><span class="label">DASH DRIVE</span><span class="value" id="dashStatus">READY</span></div>
+          <div class="powerup-list" aria-label="Active power-ups">
+            <span class="powerup-idle" id="powerupIdle">NO ACTIVE BOOSTS</span>
+            <span class="boost-chip boost-shield" id="shieldBoostChip" hidden>SHIELD <strong id="shieldBoostTimer">10s</strong></span>
+            <span class="boost-chip boost-score" id="doubleScoreChip" hidden>2X SCORE <strong id="doubleScoreTimer">12s</strong></span>
+            <span class="boost-chip boost-energy" id="energyRechargeChip" hidden>RECHARGE <strong id="energyRechargeTimer">8s</strong></span>
+          </div>
           <div class="hud-row" style="margin-top:17px"><span class="label">CURRENT WAVE</span><span class="value" id="waveValue">01</span></div>
           <div class="hud-row"><span class="label">WAVE OBJECTIVE</span><span class="value" id="objectiveValue">0 / 8 SIGNALS</span></div>
           <div class="wave-progress"><span id="waveProgress"></span></div>
@@ -435,7 +480,7 @@
           <div class="control-row"><span>Dash attack</span><kbd>SHIFT</kbd></div>
           <div class="control-row"><span>Pause / resume</span><kbd>P</kbd></div>
           <div class="divider"></div>
-          <p class="mission-note"><strong>Protocol:</strong> Direct hits damage drone hull; tower or perimeter impacts damage separate signal integrity. Signal recovers after 2.5s without a hit. Hold SHIFT to dash and SPACE to jam; neutralize 8 signals per wave.</p>
+          <p class="mission-note"><strong>Protocol:</strong> Direct hits damage drone hull; tower or perimeter impacts damage separate signal integrity. Signal recovers after 2.5s without a hit. Hold SHIFT to dash and SPACE to jam; collect falling boosts for a larger shield, double score, or faster energy recharge. Neutralize 8 signals per wave.</p>
         </section>
       </aside>
     </section>
@@ -468,6 +513,14 @@
       const energyBar = document.getElementById("energyBar");
       const shieldStatus = document.getElementById("shieldStatus");
       const dashStatus = document.getElementById("dashStatus");
+      const powerupNotice = document.getElementById("powerupNotice");
+      const powerupIdle = document.getElementById("powerupIdle");
+      const shieldBoostChip = document.getElementById("shieldBoostChip");
+      const shieldBoostTimer = document.getElementById("shieldBoostTimer");
+      const doubleScoreChip = document.getElementById("doubleScoreChip");
+      const doubleScoreTimer = document.getElementById("doubleScoreTimer");
+      const energyRechargeChip = document.getElementById("energyRechargeChip");
+      const energyRechargeTimer = document.getElementById("energyRechargeTimer");
       const waveValue = document.getElementById("waveValue");
       const waveProgress = document.getElementById("waveProgress");
       const objectiveValue = document.getElementById("objectiveValue");
@@ -483,6 +536,11 @@
         purple: "#a16cff",
         grid: "rgba(97, 126, 255, 0.1)",
         muted: "rgba(134, 153, 255, 0.4)"
+      };
+      const POWERUP_CONFIG = {
+        shieldBoost: { label: "SHIELD BOOST", color: COLORS.teal, duration: 12 },
+        doubleScore: { label: "DOUBLE SCORE", color: COLORS.purple, duration: 12 },
+        energyRecharge: { label: "ENERGY RECHARGE", color: COLORS.lime, duration: 8 }
       };
       const STORAGE_KEY = "g0465-signal-jammer-best";
       const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -503,7 +561,8 @@
           this.perspectiveScale = 1;
           this.bank = 0;
           this.energy = 100;
-          this.shieldRadius = 66;
+          this.baseShieldRadius = 66;
+          this.shieldRadius = this.baseShieldRadius;
           this.shieldActive = false;
           this.shieldCooldown = 0;
           this.shieldSpent = false;
@@ -529,6 +588,7 @@
           this.perspectiveScale = 1;
           this.bank = 0;
           this.energy = 100;
+          this.shieldRadius = this.baseShieldRadius;
           this.shieldActive = false;
           this.shieldCooldown = 0;
           this.shieldSpent = false;
@@ -670,10 +730,12 @@
             if (!wasShieldActive) {
               game.addWaveEffect(this.x, this.y, 104, COLORS.teal, 0.58, true);
             }
-            this.energy = Math.max(0, this.energy - 24 * dt);
+            const drainRate = game.activePowerups.shieldBoost > 0 ? 12 : 24;
+            this.energy = Math.max(0, this.energy - drainRate * dt);
             if (this.energy === 0) this.depleteShield(game);
           } else {
-            this.energy = Math.min(100, this.energy + 19 * dt);
+            const rechargeRate = game.activePowerups.energyRecharge > 0 ? 60 : 19;
+            this.energy = Math.min(100, this.energy + rechargeRate * dt);
           }
         }
 
@@ -906,6 +968,10 @@
           this.waveEffects = [];
           this.explosions = [];
           this.beamEffects = [];
+          this.powerups = [];
+          this.activePowerups = { shieldBoost: 0, doubleScore: 0, energyRecharge: 0 };
+          this.powerupSpawnTimer = 0;
+          this.powerupNoticeTimer = 0;
           this.stars = [];
           this.drone = new PlayerDrone();
           this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -969,6 +1035,12 @@
           this.waveEffects = [];
           this.explosions = [];
           this.beamEffects = [];
+          this.powerups = [];
+          this.activePowerups = { shieldBoost: 0, doubleScore: 0, energyRecharge: 0 };
+          this.powerupSpawnTimer = 5;
+          this.powerupNoticeTimer = 0;
+          powerupNotice.classList.remove("visible");
+          powerupNotice.textContent = "";
           this.keys.shield = false;
           this.pointerTarget = null;
           this.drone.reset(this.width, this.height);
@@ -1079,6 +1151,87 @@
             motionTilt: 0,
             trailTimer: random(0, 0.06)
           });
+        }
+
+        spawnPowerup() {
+          const margin = 24;
+          const x = random(margin, Math.max(margin + 1, this.width - margin));
+          const types = Object.keys(POWERUP_CONFIG);
+          const type = types[Math.floor(Math.random() * types.length)];
+          this.powerups.push({
+            x, baseX: x, y: -24, type, radius: 13,
+            speed: random(38, 56), age: 0,
+            phase: random(0, Math.PI * 2),
+            rotation: random(0, Math.PI * 2)
+          });
+        }
+
+        updatePowerupTimers(dt) {
+          Object.keys(this.activePowerups).forEach((type) => {
+            const previous = this.activePowerups[type];
+            if (previous <= 0) return;
+            this.activePowerups[type] = Math.max(0, previous - dt);
+            if (this.activePowerups[type] === 0) {
+              if (type === "shieldBoost") this.drone.shieldRadius = this.drone.baseShieldRadius;
+              this.showPowerupNotice(`${POWERUP_CONFIG[type].label} EXPIRED`, POWERUP_CONFIG[type].color);
+            }
+          });
+          if (this.powerupNoticeTimer > 0) {
+            this.powerupNoticeTimer = Math.max(0, this.powerupNoticeTimer - dt);
+            if (this.powerupNoticeTimer === 0) powerupNotice.classList.remove("visible");
+          }
+        }
+
+        updatePowerups(dt) {
+          this.powerupSpawnTimer -= dt;
+          if (this.powerupSpawnTimer <= 0) {
+            if (this.powerups.length < 2) {
+              this.spawnPowerup();
+              this.powerupSpawnTimer = random(11, 16);
+            } else {
+              this.powerupSpawnTimer = 2.5;
+            }
+          }
+
+          for (let i = this.powerups.length - 1; i >= 0; i--) {
+            const pickup = this.powerups[i];
+            pickup.age += dt;
+            pickup.y += pickup.speed * dt;
+            pickup.x = clamp(
+              pickup.baseX + Math.sin(pickup.age * 1.8 + pickup.phase) * 18,
+              pickup.radius, this.width - pickup.radius
+            );
+            pickup.rotation += dt * 1.5;
+            if (Math.hypot(pickup.x - this.drone.x, pickup.y - this.drone.y) <=
+              pickup.radius + this.drone.radius + 6) {
+              this.powerups.splice(i, 1);
+              this.activatePowerup(pickup.type, pickup.x, pickup.y);
+            } else if (pickup.y > this.height + pickup.radius) {
+              this.powerups.splice(i, 1);
+            }
+          }
+        }
+
+        activatePowerup(type, x, y) {
+          const config = POWERUP_CONFIG[type];
+          const wasActive = this.activePowerups[type] > 0;
+          this.activePowerups[type] = config.duration;
+          if (type === "shieldBoost") {
+            this.drone.shieldRadius = this.drone.baseShieldRadius * 1.45;
+          } else if (type === "energyRecharge") {
+            this.drone.energy = Math.min(100, this.drone.energy + 40);
+          }
+          this.showPowerupNotice(`${config.label} ${wasActive ? "REFRESHED" : "ACTIVE"} · ${config.duration}s`, config.color);
+          this.createExplosion(x, y, config.color, 54);
+          this.burst(x, y, config.color, 12);
+          this.addWaveEffect(x, y, 72, config.color, 0.38);
+        }
+
+        showPowerupNotice(message, color) {
+          powerupNotice.textContent = message;
+          powerupNotice.style.setProperty("--notice-color", color);
+          powerupNotice.classList.add("visible");
+          this.powerupNoticeTimer = 2.4;
         }
 
         updateEnemyMovement(enemy, dt) {
@@ -1221,7 +1374,7 @@
         }
 
         neutralizeEnemy(enemy) {
-          this.score += enemy.scoreValue;
+          this.score += enemy.scoreValue * (this.activePowerups.doubleScore > 0 ? 2 : 1);
           this.waveCount++;
           const blastSize = enemy.type === "heavy" ? 108 : enemy.type === "wave" ? 84 : 62;
           this.createExplosion(enemy.x, enemy.y, enemy.color, blastSize);
@@ -1258,12 +1411,14 @@
             return;
           }
           this.elapsed += dt;
+          this.updatePowerupTimers(dt);
           this.drone.update(dt, this);
           this.spawnTimer -= dt;
           if (this.spawnTimer <= 0) {
             this.spawnEnemy();
             this.spawnTimer = Math.max(0.34, random(0.72, 1.25) - (this.wave - 1) * 0.055);
           }
+          this.updatePowerups(dt);
 
           for (let i = this.enemies.length - 1; i >= 0; i--) {
             const enemy = this.enemies[i];
@@ -1438,6 +1593,21 @@
               : this.drone.dashing ? "DASHING"
                 : this.drone.dashCooldown > 0 ? `COOL ${this.drone.dashCooldown.toFixed(1)}s`
                   : "READY";
+          const powerupChips = [
+            [shieldBoostChip, shieldBoostTimer, this.activePowerups.shieldBoost],
+            [doubleScoreChip, doubleScoreTimer, this.activePowerups.doubleScore],
+            [energyRechargeChip, energyRechargeTimer, this.activePowerups.energyRecharge]
+          ];
+          let hasActivePowerup = false;
+          powerupChips.forEach(([chip, timer, remaining]) => {
+            const active = remaining > 0;
+            chip.hidden = !active;
+            if (active) {
+              hasActivePowerup = true;
+              timer.textContent = `${Math.ceil(remaining)}s`;
+            }
+          });
+          powerupIdle.hidden = hasActivePowerup;
           waveValue.textContent = String(this.wave).padStart(2, "0");
           objectiveValue.textContent = `${this.waveCount} / ${this.waveTarget} SIGNALS`;
           waveProgress.style.width = `${Math.min(100, this.waveCount / this.waveTarget * 100)}%`;
@@ -1959,6 +2129,71 @@
           });
         }
 
+        drawPowerup(pickup, time) {
+          const config = POWERUP_CONFIG[pickup.type];
+          const pulse = 0.82 + Math.sin(time * 5 + pickup.phase) * 0.18;
+          const radius = pickup.radius * pulse;
+          ctx.save();
+          ctx.translate(pickup.x, pickup.y);
+          ctx.rotate(pickup.rotation);
+          ctx.globalAlpha = 0.8 + pulse * 0.2;
+          ctx.shadowColor = config.color;
+          ctx.shadowBlur = 18;
+          ctx.strokeStyle = config.color;
+          ctx.fillStyle = "rgba(12, 19, 48, .92)";
+          ctx.lineWidth = 1.7;
+          ctx.beginPath();
+          ctx.moveTo(0, -radius);
+          ctx.lineTo(radius, 0);
+          ctx.lineTo(0, radius);
+          ctx.lineTo(-radius, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.shadowBlur = 7;
+          ctx.lineWidth = 1.8;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          if (pickup.type === "shieldBoost") {
+            ctx.beginPath();
+            ctx.moveTo(0, -6);
+            ctx.lineTo(5, -4);
+            ctx.lineTo(4, 2);
+            ctx.lineTo(0, 6);
+            ctx.lineTo(-4, 2);
+            ctx.lineTo(-5, -4);
+            ctx.closePath();
+            ctx.stroke();
+          } else if (pickup.type === "doubleScore") {
+            ctx.rotate(-pickup.rotation);
+            ctx.fillStyle = config.color;
+            ctx.font = "bold 9px Consolas, monospace";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("2X", 0, 0);
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(1, -6);
+            ctx.lineTo(-4, 1);
+            ctx.lineTo(-1, 1);
+            ctx.lineTo(-2, 6);
+            ctx.lineTo(4, -2);
+            ctx.lineTo(1, -2);
+            ctx.closePath();
+            ctx.fillStyle = config.color;
+            ctx.fill();
+          }
+          ctx.restore();
+          ctx.save();
+          ctx.strokeStyle = config.color;
+          ctx.globalAlpha = 0.28 + pulse * 0.16;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.arc(pickup.x, pickup.y, radius + 5 + Math.sin(time * 3 + pickup.phase) * 2, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
         draw(time) {
           this.drawBackground(time);
           ctx.save();
@@ -1966,6 +2201,7 @@
             ctx.translate(Math.sin(time * 61) * this.screenShake,
               Math.cos(time * 47) * this.screenShake * 0.72);
           }
+          this.powerups.forEach((pickup) => this.drawPowerup(pickup, time));
           this.enemies.forEach((enemy) => this.drawEnemy(enemy, time));
           this.drawBeamEffects(ctx, time);
           this.drawExplosionEffects(ctx);
