@@ -362,14 +362,16 @@
           <p class="score-value" id="scoreValue">00000</p>
           <p class="score-caption">signals neutralized</p>
           <div class="divider"></div>
-          <div class="hud-row"><span class="label">CORE INTEGRITY</span><span class="value" id="integrityText">100%</span></div>
-          <div class="integrity" id="integrityBars" aria-label="Core integrity">
+          <div class="hud-row"><span class="label">SIGNAL INTEGRITY</span><span class="value" id="integrityText">100%</span></div>
+          <div class="integrity" id="integrityBars" aria-label="Signal integrity">
             <span class="active"></span><span class="active"></span><span class="active"></span><span class="active"></span><span class="active"></span>
           </div>
+          <div class="hud-row"><span class="label">UPLINK STATUS</span><span class="value" id="signalStatus">STABLE</span></div>
           <div class="hud-row" style="margin-top:17px"><span class="label">SHIELD ENERGY</span><span class="value" id="energyText">100%</span></div>
           <div class="energy-meter" aria-label="Signal jammer energy"><span id="energyBar"></span></div>
           <div class="hud-row"><span class="label">FIELD STATUS</span><span class="value" id="shieldStatus">READY</span></div>
           <div class="hud-row" style="margin-top:17px"><span class="label">CURRENT WAVE</span><span class="value" id="waveValue">01</span></div>
+          <div class="hud-row"><span class="label">WAVE OBJECTIVE</span><span class="value" id="objectiveValue">0 / 8 SIGNALS</span></div>
           <div class="wave-progress"><span id="waveProgress"></span></div>
           <div class="hud-row"><span class="label">BEST SCORE</span><span class="value" id="bestValue">00000</span></div>
         </section>
@@ -381,7 +383,7 @@
           <div class="control-row"><span>Jam field (hold)</span><kbd>SPACE</kbd></div>
           <div class="control-row"><span>Pause / resume</span><kbd>P</kbd></div>
           <div class="divider"></div>
-          <p class="mission-note"><strong>Protocol:</strong> Hold the shield to intercept hostile signals. The field drains energy while active; release to recharge. Emptying the cell triggers cooldown.</p>
+          <p class="mission-note"><strong>Protocol:</strong> Protect the central uplink: hits remove 20% integrity and recovery starts after 2.5s without damage. Hold SPACE to jam (drains energy); release to recharge. Empty cells trigger cooldown. Neutralize 8 signals per wave.</p>
         </section>
       </aside>
     </section>
@@ -405,11 +407,13 @@
       const bestValue = document.getElementById("bestValue");
       const integrityText = document.getElementById("integrityText");
       const integrityBars = [...document.querySelectorAll("#integrityBars span")];
+      const signalStatus = document.getElementById("signalStatus");
       const energyText = document.getElementById("energyText");
       const energyBar = document.getElementById("energyBar");
       const shieldStatus = document.getElementById("shieldStatus");
       const waveValue = document.getElementById("waveValue");
       const waveProgress = document.getElementById("waveProgress");
+      const objectiveValue = document.getElementById("objectiveValue");
       const liveBadge = document.getElementById("liveBadge");
       const uplinkText = document.getElementById("uplinkText");
 
@@ -661,7 +665,11 @@
           this.state = "ready";
           this.score = 0;
           this.best = this.readBest();
-          this.integrity = 5;
+          this.signalIntegrity = 100;
+          this.lastSignalDamage = 0;
+          this.signalDamageFlash = 0;
+          this.recoveryFlash = 0;
+          this.towerCollisionRadius = 30;
           this.wave = 1;
           this.waveCount = 0;
           this.waveTarget = 8;
@@ -721,7 +729,10 @@
         start() {
           this.state = "playing";
           this.score = 0;
-          this.integrity = 5;
+          this.signalIntegrity = 100;
+          this.lastSignalDamage = 0;
+          this.signalDamageFlash = 0;
+          this.recoveryFlash = 0;
           this.wave = 1;
           this.waveCount = 0;
           this.waveTarget = 8;
@@ -774,7 +785,7 @@
           pauseButton.disabled = true;
           liveBadge.textContent = "BREACHED";
           uplinkText.textContent = "OFFLINE";
-          this.showOverlay("Core signal lost", `You neutralized ${this.score} hostile ${this.score === 1 ? "signal" : "signals"}. The perimeter held through wave ${String(this.wave).padStart(2, "0")}.`, "Reinitialize");
+          this.showOverlay("Signal integrity lost", `Signal integrity fell to 0%. You neutralized ${this.score} hostile ${this.score === 1 ? "signal" : "signals"} through wave ${String(this.wave).padStart(2, "0")}.`, "Reinitialize");
           overlayHint.textContent = "DEFENSE SIMULATION COMPLETE";
           this.best = Math.max(this.best, this.score);
           this.saveBest();
@@ -804,6 +815,42 @@
               x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
               life: random(0.22, 0.52), maxLife: 0.52, color, radius: random(1, 2.5)
             });
+          }
+        }
+
+        towerPosition() {
+          return { x: this.width * 0.5, y: this.height * 0.34 };
+        }
+
+        isTowerProtected() {
+          if (!this.drone.shieldActive) return false;
+          const tower = this.towerPosition();
+          return Math.hypot(this.drone.x - tower.x, this.drone.y - tower.y) +
+            this.towerCollisionRadius <= this.drone.shieldRadius;
+        }
+
+        damageSignal(x, y) {
+          this.signalIntegrity = Math.max(0, this.signalIntegrity - 20);
+          this.lastSignalDamage = this.elapsed;
+          this.signalDamageFlash = 1.25;
+          this.recoveryFlash = 0;
+          this.burst(x, y, COLORS.red, 15);
+          this.addWaveEffect(x, y, 92, COLORS.red, 0.5);
+          if (this.signalIntegrity === 0) this.end();
+        }
+
+        recoverSignal(dt) {
+          this.signalDamageFlash = Math.max(0, this.signalDamageFlash - dt);
+          this.recoveryFlash = Math.max(0, this.recoveryFlash - dt);
+          if (this.signalIntegrity <= 0 || this.signalIntegrity >= 100 ||
+            this.elapsed - this.lastSignalDamage < 2.5) return;
+
+          const previousIntegrity = this.signalIntegrity;
+          this.signalIntegrity = Math.min(100, this.signalIntegrity + 4 * dt);
+          if (Math.floor(this.signalIntegrity) > Math.floor(previousIntegrity)) {
+            this.recoveryFlash = 0.45;
+            const tower = this.towerPosition();
+            this.burst(tower.x, tower.y, COLORS.teal, 2);
           }
         }
 
@@ -845,15 +892,6 @@
             enemy.y += enemy.speed * dt;
             enemy.x += Math.sin(this.elapsed * 2 + enemy.phase) * enemy.drift * dt;
             enemy.x = clamp(enemy.x, enemy.radius, this.width - enemy.radius);
-            if (enemy.y > this.height - 26) {
-              this.enemies.splice(i, 1);
-              this.integrity = Math.max(0, this.integrity - 1);
-              this.burst(enemy.x, this.height - 22, COLORS.red, 8);
-              if (!this.integrity) {
-                this.end();
-                break;
-              }
-            }
           }
 
           this.updateWaveEffects(dt);
@@ -862,6 +900,9 @@
             const dx = enemy.x - this.drone.x;
             const dy = enemy.y - this.drone.y;
             const contactRadius = enemy.radius + this.drone.radius;
+            const tower = this.towerPosition();
+            const towerDx = enemy.x - tower.x;
+            const towerDy = enemy.y - tower.y;
             if (this.drone.shieldActive && dx * dx + dy * dy <= (this.drone.shieldRadius + enemy.radius) ** 2) {
               this.enemies.splice(i, 1);
               this.neutralizeEnemy(enemy);
@@ -869,20 +910,40 @@
               this.drone.consumeShieldEnergy(enemy.type === "heavy" ? 24 : 15, this);
               continue;
             }
+            if (towerDx * towerDx + towerDy * towerDy <
+              (this.towerCollisionRadius + enemy.radius) ** 2) {
+              this.enemies.splice(i, 1);
+              if (this.isTowerProtected()) {
+                this.neutralizeEnemy(enemy);
+                this.addWaveEffect(tower.x, tower.y, 84, COLORS.teal, 0.42);
+                this.drone.consumeShieldEnergy(18, this);
+              } else {
+                this.damageSignal(tower.x, tower.y);
+              }
+              if (this.state !== "playing") break;
+              continue;
+            }
             if (dx * dx + dy * dy < contactRadius * contactRadius) {
               this.enemies.splice(i, 1);
-              this.burst(enemy.x, enemy.y, COLORS.red, 14);
               if (this.drone.invulnerability === 0) {
-                this.integrity = Math.max(0, this.integrity - 1);
                 this.drone.invulnerability = 1.15;
-                this.burst(this.drone.x, this.drone.y, COLORS.teal, 10);
-                if (!this.integrity) {
-                  this.end();
-                  break;
-                }
+                this.damageSignal(this.drone.x, this.drone.y);
+                if (this.state !== "playing") break;
+              } else {
+                this.burst(enemy.x, enemy.y, COLORS.red, 14);
               }
             }
           }
+          for (let i = this.enemies.length - 1; i >= 0; i--) {
+            if (this.state !== "playing") break;
+            if (this.enemies[i].y > this.height - 26) {
+              const enemy = this.enemies[i];
+              this.enemies.splice(i, 1);
+              this.damageSignal(enemy.x, this.height - 22);
+              if (this.state !== "playing") break;
+            }
+          }
+          if (this.state === "playing") this.recoverSignal(dt);
           this.updateParticles(dt);
           this.updateHud();
         }
@@ -925,11 +986,26 @@
 
         updateHud() {
           scoreValue.textContent = String(this.score).padStart(5, "0");
-          integrityText.textContent = `${this.integrity * 20}%`;
+          integrityText.textContent = `${Math.ceil(this.signalIntegrity)}%`;
+          const integritySegments = Math.ceil(this.signalIntegrity / 20);
           integrityBars.forEach((bar, index) => {
-            bar.classList.toggle("active", index < this.integrity);
-            bar.classList.toggle("damaged", index >= this.integrity);
+            bar.classList.toggle("active", index < integritySegments);
+            bar.classList.toggle("damaged", index >= integritySegments);
           });
+          let uplinkState = "STABLE";
+          if (this.state === "over") {
+            uplinkState = "OFFLINE";
+          } else if (this.state === "paused") {
+            uplinkState = "HOLD";
+          } else if (this.signalDamageFlash > 0) {
+            uplinkState = "DISRUPTED";
+          } else if (this.isTowerProtected()) {
+            uplinkState = "PROTECTED";
+          } else if (this.signalIntegrity < 100 && this.elapsed - this.lastSignalDamage >= 2.5) {
+            uplinkState = "RECOVERING";
+          }
+          signalStatus.textContent = uplinkState;
+          uplinkText.textContent = uplinkState === "STABLE" ? "ONLINE" : uplinkState;
           energyText.textContent = `${Math.ceil(this.drone.energy)}%`;
           energyBar.style.width = `${this.drone.energy}%`;
           energyBar.classList.toggle("active", this.drone.shieldActive);
@@ -948,6 +1024,7 @@
             shieldStatus.textContent = "READY";
           }
           waveValue.textContent = String(this.wave).padStart(2, "0");
+          objectiveValue.textContent = `${this.waveCount} / ${this.waveTarget} SIGNALS`;
           waveProgress.style.width = `${Math.min(100, this.waveCount / this.waveTarget * 100)}%`;
           this.updateBestDisplay();
         }
@@ -1067,6 +1144,143 @@
           ctx.restore();
         }
 
+        drawCentralTower(time) {
+          const tower = this.towerPosition();
+          const protectedLink = this.isTowerProtected();
+          const compromised = this.signalIntegrity < 40;
+          const accent = this.signalDamageFlash > 0
+            ? COLORS.red
+            : protectedLink || this.recoveryFlash > 0
+              ? COLORS.teal
+              : compromised
+                ? COLORS.red
+                : COLORS.purple;
+          const nodes = [
+            { x: this.width * 0.2, y: this.height * 0.16 },
+            { x: this.width * 0.8, y: this.height * 0.16 },
+            { x: this.width * 0.095, y: this.height * 0.56 },
+            { x: this.width * 0.905, y: this.height * 0.56 }
+          ];
+
+          ctx.save();
+          ctx.lineCap = "round";
+          ctx.lineWidth = 1;
+          nodes.forEach((node, index) => {
+            const color = index % 2 ? COLORS.purple : COLORS.teal;
+            ctx.globalAlpha = protectedLink ? 0.62 : 0.27;
+            ctx.strokeStyle = color;
+            ctx.shadowColor = color;
+            ctx.shadowBlur = protectedLink ? 10 : 4;
+            ctx.beginPath();
+            ctx.moveTo(tower.x, tower.y);
+            ctx.lineTo(node.x, node.y);
+            ctx.stroke();
+
+            const progress = (time * 0.18 + index * 0.23) % 1;
+            ctx.globalAlpha = 0.65 + Math.sin(time * 5 + index) * 0.2;
+            ctx.fillStyle = color;
+            ctx.shadowBlur = 12;
+            ctx.beginPath();
+            ctx.arc(
+              tower.x + (node.x - tower.x) * progress,
+              tower.y + (node.y - tower.y) * progress,
+              protectedLink ? 2.4 : 1.8,
+              0,
+              Math.PI * 2
+            );
+            ctx.fill();
+
+            ctx.globalAlpha = 0.7;
+            ctx.shadowBlur = 7;
+            ctx.beginPath();
+            ctx.arc(node.x, node.y, 3.2, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(node.x - 6, node.y);
+            ctx.lineTo(node.x + 6, node.y);
+            ctx.moveTo(node.x, node.y - 6);
+            ctx.lineTo(node.x, node.y + 6);
+            ctx.stroke();
+          });
+
+          const mastHeight = Math.min(92, this.height * 0.18);
+          const mastWidth = 25;
+          const top = tower.y - mastHeight * 0.52;
+          const base = tower.y + mastHeight * 0.5;
+          ctx.globalAlpha = 0.76;
+          ctx.strokeStyle = accent;
+          ctx.fillStyle = "rgba(73, 100, 255, 0.12)";
+          ctx.shadowColor = accent;
+          ctx.shadowBlur = protectedLink ? 21 : 12;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(tower.x, top - 13);
+          ctx.lineTo(tower.x + mastWidth * 0.52, top + 8);
+          ctx.lineTo(tower.x + mastWidth * 0.34, base - 4);
+          ctx.lineTo(tower.x - mastWidth * 0.34, base - 4);
+          ctx.lineTo(tower.x - mastWidth * 0.52, top + 8);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(tower.x, top - 13);
+          ctx.lineTo(tower.x, base - 4);
+          ctx.moveTo(tower.x - mastWidth * 0.44, tower.y - 10);
+          ctx.lineTo(tower.x + mastWidth * 0.44, tower.y - 10);
+          ctx.moveTo(tower.x - mastWidth * 0.36, tower.y + 13);
+          ctx.lineTo(tower.x + mastWidth * 0.36, tower.y + 13);
+          ctx.moveTo(tower.x - mastWidth * 0.46, top + 8);
+          ctx.lineTo(tower.x + mastWidth * 0.34, base - 4);
+          ctx.moveTo(tower.x + mastWidth * 0.46, top + 8);
+          ctx.lineTo(tower.x - mastWidth * 0.34, base - 4);
+          ctx.stroke();
+
+          const corePulse = 1 + Math.sin(time * 4.5) * 0.08;
+          const coreGlow = ctx.createRadialGradient(tower.x, tower.y, 0, tower.x, tower.y, 22);
+          coreGlow.addColorStop(0, protectedLink ? "rgba(84, 233, 255, .9)" : "rgba(169, 139, 255, .75)");
+          coreGlow.addColorStop(0.25, protectedLink ? "rgba(84, 233, 255, .34)" : "rgba(169, 139, 255, .3)");
+          coreGlow.addColorStop(1, "rgba(84, 233, 255, 0)");
+          ctx.globalAlpha = this.signalIntegrity / 100;
+          ctx.fillStyle = coreGlow;
+          ctx.beginPath();
+          ctx.arc(tower.x, tower.y, 22 * corePulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.84;
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = accent;
+          ctx.shadowColor = accent;
+          ctx.shadowBlur = 14;
+          ctx.beginPath();
+          ctx.arc(tower.x, tower.y, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * this.signalIntegrity / 100);
+          ctx.stroke();
+          ctx.globalAlpha = 0.52;
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.ellipse(tower.x, base + 3, 35, 8, 0, time * 0.16, time * 0.16 + Math.PI * 1.7);
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.88;
+          ctx.fillStyle = accent;
+          ctx.font = "8px Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.shadowBlur = 8;
+          ctx.fillText("CENTRAL UPLINK", tower.x, top - 22);
+          ctx.globalAlpha = 0.7;
+          ctx.font = "8px Consolas, monospace";
+          ctx.fillText(`${Math.ceil(this.signalIntegrity)}% LINK`, tower.x, base + 19);
+          if (this.signalDamageFlash > 0 || this.recoveryFlash > 0) {
+            const feedbackColor = this.signalDamageFlash > 0 ? COLORS.red : COLORS.teal;
+            ctx.globalAlpha = this.signalDamageFlash > 0
+              ? Math.min(1, this.signalDamageFlash)
+              : Math.min(1, this.recoveryFlash * 2);
+            ctx.fillStyle = feedbackColor;
+            ctx.font = "8px Consolas, monospace";
+            ctx.fillText(this.signalDamageFlash > 0 ? "SIGNAL DISRUPTED" : "LINK RECOVERING", tower.x, base + 32);
+          }
+          ctx.restore();
+        }
+
         drawBackground(time) {
           ctx.clearRect(0, 0, this.width, this.height);
           const backdrop = ctx.createLinearGradient(0, 0, this.width, this.height);
@@ -1125,6 +1339,7 @@
           this.drawNetworkPaths(time);
           this.drawTower(this.width * 0.095, this.height * 0.76, 0.88, time, COLORS.teal);
           this.drawTower(this.width * 0.905, this.height * 0.76, 0.88, time, COLORS.purple);
+          this.drawCentralTower(time);
 
           const sweepY = horizon + ((time * 32) % Math.max(1, this.height - horizon));
           const sweep = ctx.createLinearGradient(0, sweepY - 12, 0, sweepY + 12);
