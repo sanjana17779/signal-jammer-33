@@ -209,6 +209,31 @@
       pointer-events: none;
     }
     .powerup-notice.visible { opacity: 1; transform: translate(-50%, 0); }
+    .tutorial-panel {
+      position: absolute;
+      z-index: 2;
+      top: 46px;
+      left: 14px;
+      width: min(430px, calc(100% - 28px));
+      padding: 10px 12px;
+      border: 1px solid rgba(84, 233, 255, .34);
+      border-radius: 7px;
+      background: rgba(8, 11, 30, .86);
+      box-shadow: 0 0 18px rgba(84, 233, 255, .09);
+      pointer-events: none;
+    }
+    .tutorial-panel[hidden] { display: none; }
+    .tutorial-step {
+      margin: 0 0 5px;
+      color: var(--teal);
+      font: 8px Consolas, "Courier New", monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .tutorial-panel h3 { margin: 0 0 4px; color: #e2faff; font-size: 13px; }
+    .tutorial-panel p { margin: 0; color: #aab4d6; font-size: 10px; line-height: 1.5; }
+    .tutorial-panel.warning { border-color: rgba(255, 190, 100, .55); }
+    .tutorial-panel.warning .tutorial-step { color: #ffc46e; }
     .overlay-card {
       width: min(420px, 100%);
       text-align: center;
@@ -242,6 +267,18 @@
       transition: transform .18s, filter .18s;
     }
     .primary-button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .secondary-button {
+      display: block;
+      margin: 10px auto 0;
+      padding: 6px 10px;
+      color: #a7adcf;
+      border: 0;
+      background: transparent;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .secondary-button:hover { color: var(--teal); }
+    .secondary-button[hidden] { display: none; }
     .overlay-hint { display: block; margin-top: 13px; color: #8286b2; font: 10px Consolas, "Courier New", monospace; }
 
     .sidebar { display: flex; flex-direction: column; gap: 12px; }
@@ -447,7 +484,7 @@
     <section class="intro">
       <div>
         <h2>Protect the signal. Break the breach.</h2>
-        <p>Hostile transmissions are pushing through the network perimeter. Jam incoming signals before they reach the core, and hold the line for as long as you can.</p>
+        <p>Start with Level 1: Signal Protection Training. Learn to pilot your drone, activate its jammer, and protect the communication tower through a guided, low-threat mission.</p>
       </div>
       <div class="tag">SIMULATION&nbsp; // &nbsp;THREAT RESPONSE</div>
     </section>
@@ -458,18 +495,24 @@
           <div class="arena-readout">SECTOR <strong>07-A</strong></div>
           <div class="arena-readout">UPLINK <strong id="uplinkText">STANDBY</strong></div>
         </div>
-        <canvas id="gameCanvas" aria-label="Game field. Pilot the defense drone and intercept incoming signals."></canvas>
+        <canvas id="gameCanvas" aria-label="Level 1 training field. Follow the tutorial, pilot the drone, and protect the communication tower."></canvas>
         <div class="scanline"></div>
+        <section class="tutorial-panel" id="tutorialPanel" aria-live="polite" hidden>
+          <div class="tutorial-step" id="tutorialStepLabel">STEP 1 / 3</div>
+          <h3 id="tutorialTitle">Reach the comms beacon</h3>
+          <p id="tutorialMessage">Move the drone to the glowing beacon using WASD or the arrow keys.</p>
+        </section>
         <div class="powerup-notice" id="powerupNotice" aria-live="polite" aria-atomic="true"></div>
         <div class="overlay" id="gameOverlay">
           <div class="overlay-card">
             <div class="overlay-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 4.5 6v5.2c0 4.7 3.2 8.3 7.5 9.8 4.3-1.5 7.5-5.1 7.5-9.8V6L12 3Z" stroke="currentColor" stroke-width="1.5"/><path d="M8.5 12h2l1.3-3 1.4 6 1.2-3h1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
             </div>
-            <h3 id="overlayTitle">Perimeter breach detected</h3>
-            <p id="overlayMessage">Pilot your defense drone and intercept hostile signals before they reach the network core.</p>
-            <button class="primary-button" id="startButton">Initialize defense</button>
-            <span class="overlay-hint" id="overlayHint">WASD / ARROWS &nbsp;·&nbsp; SPACE JAM &nbsp;·&nbsp; SHIFT DASH</span>
+            <h3 id="overlayTitle">Level 1: Signal Protection Training</h3>
+            <p id="overlayMessage">Complete three guided steps: reach the comms beacon, activate your jammer, then protect the uplink from three slow practice signals.</p>
+            <button class="primary-button" id="startButton">Begin training</button>
+            <button class="secondary-button" id="freePlayButton" type="button">Skip tutorial · free defense</button>
+            <span class="overlay-hint" id="overlayHint">WASD / ARROWS TO MOVE &nbsp;·&nbsp; HOLD SPACE TO JAM</span>
           </div>
         </div>
       </div>
@@ -499,8 +542,8 @@
             <span class="boost-chip boost-score" id="doubleScoreChip" hidden>2X SCORE <strong id="doubleScoreTimer">12s</strong></span>
             <span class="boost-chip boost-energy" id="energyRechargeChip" hidden>RECHARGE <strong id="energyRechargeTimer">8s</strong></span>
           </div>
-          <div class="hud-row" style="margin-top:17px"><span class="label">CURRENT WAVE</span><span class="value" id="waveValue">01</span></div>
-          <div class="hud-row"><span class="label">WAVE OBJECTIVE</span><span class="value" id="objectiveValue">0 / 8 SIGNALS</span></div>
+          <div class="hud-row" style="margin-top:17px"><span class="label" id="waveLabel">TRAINING LEVEL</span><span class="value" id="waveValue">01</span></div>
+          <div class="hud-row"><span class="label" id="objectiveLabel">TRAINING OBJECTIVE</span><span class="value" id="objectiveValue">MOVE TO BEACON</span></div>
           <div class="wave-progress"><span id="waveProgress"></span></div>
           <div class="hud-row"><span class="label">BEST SCORE</span><span class="value" id="bestValue">00000</span></div>
         </section>
@@ -537,7 +580,7 @@
           <div class="control-row"><span>Dash attack</span><kbd>SHIFT</kbd></div>
           <div class="control-row"><span>Pause / resume</span><kbd>P</kbd></div>
           <div class="divider"></div>
-          <p class="mission-note"><strong>Protocol:</strong> Direct hits damage drone hull; tower or perimeter impacts damage separate signal integrity. Signal recovers after 2.5s without a hit. Hold SHIFT to dash and SPACE to jam; collect falling boosts for a larger shield, double score, or faster energy recharge. Neutralize 8 signals per wave.</p>
+          <p class="mission-note"><strong>Level 1:</strong> Reach the comms beacon, hold SPACE to activate your jammer, then intercept three slow practice signals to keep the uplink protected.</p>
         </section>
       </aside>
     </section>
@@ -556,6 +599,7 @@
       const overlayMessage = document.getElementById("overlayMessage");
       const overlayHint = document.getElementById("overlayHint");
       const startButton = document.getElementById("startButton");
+      const freePlayButton = document.getElementById("freePlayButton");
       const pauseButton = document.getElementById("pauseButton");
       const muteButton = document.getElementById("muteButton");
       const musicEnabledInput = document.getElementById("musicEnabled");
@@ -587,6 +631,12 @@
       const doubleScoreTimer = document.getElementById("doubleScoreTimer");
       const energyRechargeChip = document.getElementById("energyRechargeChip");
       const energyRechargeTimer = document.getElementById("energyRechargeTimer");
+      const tutorialPanel = document.getElementById("tutorialPanel");
+      const tutorialStepLabel = document.getElementById("tutorialStepLabel");
+      const tutorialTitle = document.getElementById("tutorialTitle");
+      const tutorialMessage = document.getElementById("tutorialMessage");
+      const waveLabel = document.getElementById("waveLabel");
+      const objectiveLabel = document.getElementById("objectiveLabel");
       const waveValue = document.getElementById("waveValue");
       const waveProgress = document.getElementById("waveProgress");
       const objectiveValue = document.getElementById("objectiveValue");
@@ -608,6 +658,21 @@
         doubleScore: { label: "DOUBLE SCORE", color: COLORS.purple, duration: 12 },
         energyRecharge: { label: "ENERGY RECHARGE", color: COLORS.lime, duration: 8 }
       };
+      const TRAINING_STEPS = [
+        null,
+        {
+          title: "Reach the comms beacon",
+          message: "Move the drone to the glowing beacon beside the tower using WASD or the arrow keys."
+        },
+        {
+          title: "Activate the jammer",
+          message: "Hold SPACE until the shield is active. Stay close to the beacon to cover the tower."
+        },
+        {
+          title: "Protect the uplink",
+          message: "Keep SPACE held to intercept three slow practice signals before they reach the comm tower."
+        }
+      ];
       const STORAGE_KEY = "g0465-signal-jammer-best";
       const AUDIO_STORAGE_KEY = "g0465-signal-jammer-audio";
       const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -1292,6 +1357,14 @@
           this.recoveryFlash = 0;
           this.screenShake = 0;
           this.towerCollisionRadius = 30;
+          this.trainingMode = true;
+          this.trainingStage = 0;
+          this.trainingGoal = 3;
+          this.trainingSignalsProtected = 0;
+          this.trainingShieldTime = 0;
+          this.trainingSpawnTimer = 0;
+          this.trainingFeedbackTimer = 0;
+          this.trainingComplete = false;
           this.wave = 1;
           this.waveCount = 0;
           this.waveTarget = 8;
@@ -1354,7 +1427,8 @@
           this.drone.y = clamp(this.drone.y || this.height - 72, 54, this.height - this.drone.radius - 29);
         }
 
-        start() {
+        start(mode = this.trainingMode ? "training" : "freeplay") {
+          this.trainingMode = mode !== "freeplay";
           this.state = "playing";
           this.score = 0;
           this.signalIntegrity = 100;
@@ -1364,9 +1438,14 @@
           this.screenShake = 0;
           this.wave = 1;
           this.waveCount = 0;
-          this.waveTarget = 8;
-          this.spawnTimer = 0.7;
+          this.waveTarget = this.trainingMode ? this.trainingGoal : 8;
+          this.spawnTimer = this.trainingMode ? 0 : 0.7;
           this.elapsed = 0;
+          this.trainingSignalsProtected = 0;
+          this.trainingShieldTime = 0;
+          this.trainingSpawnTimer = 0;
+          this.trainingFeedbackTimer = 0;
+          this.trainingComplete = false;
           this.enemies = [];
           this.particles = [];
           this.waveEffects = [];
@@ -1374,7 +1453,7 @@
           this.beamEffects = [];
           this.powerups = [];
           this.activePowerups = { shieldBoost: 0, doubleScore: 0, energyRecharge: 0 };
-          this.powerupSpawnTimer = 5;
+          this.powerupSpawnTimer = this.trainingMode ? 0 : 5;
           this.powerupNoticeTimer = 0;
           powerupNotice.classList.remove("visible");
           powerupNotice.textContent = "";
@@ -1382,11 +1461,131 @@
           this.pointerTarget = null;
           this.drone.reset(this.width, this.height);
           audio.setGameActive(true);
+          freePlayButton.hidden = true;
           overlay.classList.add("hidden");
           startButton.blur();
           pauseButton.disabled = false;
           liveBadge.textContent = "ENGAGED";
           uplinkText.textContent = "PROTECTED";
+          if (this.trainingMode) {
+            this.setTrainingStep(1);
+          } else {
+            this.trainingStage = 0;
+            tutorialPanel.hidden = true;
+            tutorialPanel.classList.remove("warning");
+            this.updateHud();
+          }
+        }
+
+        trainingWaypoint() {
+          const tower = this.towerPosition();
+          return {
+            x: clamp(tower.x + 28, 24, this.width - 24),
+            y: tower.y + 8
+          };
+        }
+
+        setTrainingStep(step) {
+          this.trainingStage = step;
+          this.trainingShieldTime = 0;
+          this.trainingFeedbackTimer = 0;
+          this.trainingSpawnTimer = step === 3 ? 0.55 : 0;
+          tutorialPanel.hidden = false;
+          tutorialPanel.classList.remove("warning");
+          tutorialStepLabel.textContent = `STEP ${step} / 3`;
+          tutorialTitle.textContent = TRAINING_STEPS[step].title;
+          tutorialMessage.textContent = TRAINING_STEPS[step].message;
+          liveBadge.textContent = "TRAINING";
+          uplinkText.textContent = step === 1 ? "TRAINING" : "LINK READY";
+          if (step === 3) {
+            this.waveCount = 0;
+            this.waveTarget = this.trainingGoal;
+          }
+          this.updateHud();
+        }
+
+        updateTraining(dt) {
+          if (this.trainingStage === 1) {
+            const waypoint = this.trainingWaypoint();
+            if (Math.hypot(this.drone.x - waypoint.x, this.drone.y - waypoint.y) <= 30) {
+              this.setTrainingStep(2);
+            }
+            return;
+          }
+          if (this.trainingStage === 2) {
+            this.trainingShieldTime = this.drone.shieldActive
+              ? this.trainingShieldTime + dt : 0;
+            if (this.trainingShieldTime >= 0.65) this.setTrainingStep(3);
+            return;
+          }
+          if (this.trainingStage !== 3 || this.trainingComplete) return;
+          if (this.trainingFeedbackTimer > 0) {
+            this.trainingFeedbackTimer = Math.max(0, this.trainingFeedbackTimer - dt);
+            if (this.trainingFeedbackTimer === 0) {
+              tutorialPanel.classList.remove("warning");
+              tutorialMessage.textContent = TRAINING_STEPS[this.trainingStage].message;
+            }
+          }
+          if (this.trainingSpawnTimer > 0) {
+            this.trainingSpawnTimer = Math.max(0, this.trainingSpawnTimer - dt);
+            if (this.trainingSpawnTimer > 0) return;
+          }
+          if (!this.enemies.some((enemy) => enemy.training)) this.spawnTrainingSignal();
+        }
+
+        spawnTrainingSignal() {
+          const tower = this.towerPosition();
+          const x = clamp(tower.x + random(-18, 18), 18, this.width - 18);
+          const y = tower.y - 82;
+          this.enemies.push({
+            x, y, spawnX: x, spawnY: y, age: 0,
+            radius: 7, collisionRadius: 8,
+            speed: 54, phase: random(0, Math.PI * 2),
+            sweep: 0, waveHalfWidth: 0,
+            health: 1, maxHealth: 1,
+            damage: 0, scoreValue: 10, shieldCost: 3,
+            color: COLORS.red, vx: 0, vy: 54,
+            type: "drone", pattern: "straight",
+            curveOffset: 0, patternFrequency: 5,
+            turnTimer: 0.2, wanderGoal: 0, wanderOffset: 0,
+            shieldHitCooldown: 0, rotation: 0, rotationSpeed: 2.4,
+            depthScale: 0.72, motionTilt: 0, trailTimer: 0,
+            training: true
+          });
+        }
+
+        missTrainingSignal(enemy) {
+          const index = this.enemies.indexOf(enemy);
+          if (index !== -1) this.enemies.splice(index, 1);
+          this.trainingSpawnTimer = 1.1;
+          this.trainingFeedbackTimer = 2;
+          tutorialPanel.classList.add("warning");
+          tutorialMessage.textContent = "Signal slipped through. Stay by the beacon and hold SPACE to protect the tower; try again.";
+        }
+
+        completeTraining() {
+          if (this.trainingComplete) return;
+          this.trainingComplete = true;
+          this.state = "complete";
+          audio.setGameActive(false);
+          this.keys.shield = false;
+          this.drone.shieldActive = false;
+          this.trainingSignalsProtected = this.trainingGoal;
+          this.waveCount = this.trainingGoal;
+          tutorialPanel.hidden = true;
+          pauseButton.disabled = true;
+          liveBadge.textContent = "COMPLETE";
+          uplinkText.textContent = "PROTECTED";
+          this.showOverlay(
+            "Level 1 complete!",
+            "Training passed. The communication tower is secure and all three practice signals were intercepted.",
+            "Replay training"
+          );
+          freePlayButton.textContent = "Continue to free defense";
+          freePlayButton.hidden = false;
+          overlayHint.textContent = "SIGNAL PROTECTION TRAINING · COMPLETE";
+          this.best = Math.max(this.best, this.score);
+          this.saveBest();
           this.updateHud();
         }
 
@@ -1413,6 +1612,7 @@
         }
 
         showOverlay(title, message, buttonText) {
+          freePlayButton.hidden = true;
           overlayTitle.textContent = title;
           overlayMessage.textContent = message;
           startButton.textContent = buttonText;
@@ -1439,6 +1639,8 @@
             : "Signal integrity fell to 0%.";
           this.showOverlay(title, `${outcome} You neutralized ${this.score} hostile ${this.score === 1 ? "signal" : "signals"} through wave ${String(this.wave).padStart(2, "0")}.`, "Reinitialize");
           overlayHint.textContent = "DEFENSE SIMULATION COMPLETE";
+          freePlayButton.textContent = this.trainingMode ? "Skip to free defense" : "Start Level 1 training";
+          freePlayButton.hidden = false;
           this.best = Math.max(this.best, this.score);
           this.saveBest();
           this.updateHud();
@@ -1724,6 +1926,18 @@
           this.createExplosion(enemy.x, enemy.y, enemy.color, blastSize);
           this.screenShake = Math.max(this.screenShake, enemy.type === "heavy" ? 3.2 : 1.6);
           this.burst(enemy.x, enemy.y, enemy.color, enemy.type === "wave" ? 20 : 12);
+          if (this.trainingMode && enemy.training) {
+            this.trainingSignalsProtected++;
+            this.waveCount = this.trainingSignalsProtected;
+            if (this.trainingSignalsProtected >= this.trainingGoal) {
+              this.completeTraining();
+            } else {
+              this.trainingSpawnTimer = 0.7;
+              this.trainingFeedbackTimer = 1.5;
+              tutorialMessage.textContent = `Uplink stable. ${this.trainingGoal - this.trainingSignalsProtected} more practice signal${this.trainingGoal - this.trainingSignalsProtected === 1 ? "" : "s"} to protect.`;
+            }
+            return;
+          }
           if (this.waveCount >= this.waveTarget) {
             this.wave++;
             this.waveCount = 0;
@@ -1758,12 +1972,16 @@
           this.elapsed += dt;
           this.updatePowerupTimers(dt);
           this.drone.update(dt, this);
-          this.spawnTimer -= dt;
-          if (this.spawnTimer <= 0) {
-            this.spawnEnemy();
-            this.spawnTimer = Math.max(0.34, random(0.72, 1.25) - (this.wave - 1) * 0.055);
+          if (this.trainingMode) {
+            this.updateTraining(dt);
+          } else {
+            this.spawnTimer -= dt;
+            if (this.spawnTimer <= 0) {
+              this.spawnEnemy();
+              this.spawnTimer = Math.max(0.34, random(0.72, 1.25) - (this.wave - 1) * 0.055);
+            }
+            this.updatePowerups(dt);
           }
-          this.updatePowerups(dt);
 
           for (let i = this.enemies.length - 1; i >= 0; i--) {
             const enemy = this.enemies[i];
@@ -1801,6 +2019,8 @@
                 this.neutralizeEnemy(enemy);
                 this.addWaveEffect(tower.x, tower.y, 84, COLORS.teal, 0.42);
                 this.drone.consumeShieldEnergy(enemy.shieldCost, this);
+              } else if (enemy.training) {
+                this.missTrainingSignal(enemy);
               } else {
                 this.damageSignal(tower.x, tower.y, enemy.damage);
               }
@@ -1810,6 +2030,10 @@
             if (droneDistance < contactRadius) {
               this.addBeamEffect(enemy.x, enemy.y, this.drone.x, this.drone.y, enemy.color, 0.2);
               this.enemies.splice(i, 1);
+              if (enemy.training) {
+                this.missTrainingSignal(enemy);
+                continue;
+              }
               if (this.drone.invulnerability === 0) {
                 this.drone.invulnerability = 1.15;
                 this.damageDrone(enemy.damage);
@@ -1826,7 +2050,8 @@
               const enemy = this.enemies[i];
               this.addBeamEffect(enemy.x, enemy.y, enemy.x, this.height - 22, enemy.color, 0.24);
               this.enemies.splice(i, 1);
-              this.damageSignal(enemy.x, this.height - 22, enemy.damage);
+              if (enemy.training) this.missTrainingSignal(enemy);
+              else this.damageSignal(enemy.x, this.height - 22, enemy.damage);
               if (this.state !== "playing") break;
             }
           }
@@ -1904,7 +2129,9 @@
           integrityBar.parentElement.classList.toggle("low", this.signalIntegrity <= 30);
           integrityBar.parentElement.setAttribute("aria-valuenow", String(Math.ceil(this.signalIntegrity)));
           let uplinkState = "STABLE";
-          if (this.state === "over") {
+          if (this.state === "complete") {
+            uplinkState = "PROTECTED";
+          } else if (this.state === "over") {
             uplinkState = "OFFLINE";
           } else if (this.state === "paused") {
             uplinkState = "HOLD";
@@ -1923,6 +2150,8 @@
           energyBar.classList.toggle("low", this.drone.energy < 25);
           if (this.state === "paused") {
             shieldStatus.textContent = "PAUSED";
+          } else if (this.state === "complete") {
+            shieldStatus.textContent = "COMPLETE";
           } else if (this.state === "over") {
             shieldStatus.textContent = "OFFLINE";
           } else if (this.drone.shieldActive) {
@@ -1935,7 +2164,8 @@
             shieldStatus.textContent = "READY";
           }
           dashStatus.textContent = this.state === "paused" ? "PAUSED"
-            : this.state === "over" ? "OFFLINE"
+            : this.state === "complete" ? "COMPLETE"
+              : this.state === "over" ? "OFFLINE"
               : this.drone.dashing ? "DASHING"
                 : this.drone.dashCooldown > 0 ? `COOL ${this.drone.dashCooldown.toFixed(1)}s`
                   : "READY";
@@ -1954,9 +2184,28 @@
             }
           });
           powerupIdle.hidden = hasActivePowerup;
+          waveLabel.textContent = this.trainingMode ? "TRAINING LEVEL" : "CURRENT WAVE";
+          objectiveLabel.textContent = this.trainingMode ? "TRAINING OBJECTIVE" : "WAVE OBJECTIVE";
           waveValue.textContent = String(this.wave).padStart(2, "0");
-          objectiveValue.textContent = `${this.waveCount} / ${this.waveTarget} SIGNALS`;
-          waveProgress.style.width = `${Math.min(100, this.waveCount / this.waveTarget * 100)}%`;
+          if (this.trainingMode) {
+            let progress = 0;
+            if (this.trainingStage === 1) {
+              const waypoint = this.trainingWaypoint();
+              const distance = Math.hypot(this.drone.x - waypoint.x, this.drone.y - waypoint.y);
+              progress = clamp(1 - distance / Math.max(1, this.height * 0.7), 0, 1) / 3;
+              objectiveValue.textContent = "REACH BEACON";
+            } else if (this.trainingStage === 2) {
+              progress = (1 + clamp(this.trainingShieldTime / 0.65, 0, 1)) / 3;
+              objectiveValue.textContent = "HOLD SPACE";
+            } else {
+              progress = (2 + this.trainingSignalsProtected / this.trainingGoal) / 3;
+              objectiveValue.textContent = `${this.trainingSignalsProtected} / ${this.trainingGoal} PROTECTED`;
+            }
+            waveProgress.style.width = `${clamp(progress, 0, 1) * 100}%`;
+          } else {
+            objectiveValue.textContent = `${this.waveCount} / ${this.waveTarget} SIGNALS`;
+            waveProgress.style.width = `${Math.min(100, this.waveCount / this.waveTarget * 100)}%`;
+          }
           this.updateBestDisplay();
         }
 
@@ -2540,6 +2789,42 @@
           ctx.restore();
         }
 
+        drawTrainingBeacon(time) {
+          if (!this.trainingMode || this.trainingStage !== 1 || this.state !== "playing") return;
+          const beacon = this.trainingWaypoint();
+          const pulse = 0.75 + Math.sin(time * 4) * 0.18;
+          ctx.save();
+          ctx.strokeStyle = COLORS.teal;
+          ctx.fillStyle = COLORS.teal;
+          ctx.shadowColor = COLORS.teal;
+          ctx.shadowBlur = 12;
+          ctx.globalAlpha = 0.35;
+          ctx.setLineDash([4, 6]);
+          ctx.beginPath();
+          ctx.moveTo(this.drone.x, this.drone.y);
+          ctx.lineTo(beacon.x, beacon.y);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.globalAlpha = pulse;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(beacon.x, beacon.y, 22 + Math.sin(time * 3) * 3, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 0.45;
+          ctx.beginPath();
+          ctx.arc(beacon.x, beacon.y, 9, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = 0.9;
+          ctx.beginPath();
+          ctx.arc(beacon.x, beacon.y, 2.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 0.85;
+          ctx.font = "9px Consolas, monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("COMMS BEACON", beacon.x, beacon.y - 30);
+          ctx.restore();
+        }
+
         draw(time) {
           this.drawBackground(time);
           ctx.save();
@@ -2547,6 +2832,7 @@
             ctx.translate(Math.sin(time * 61) * this.screenShake,
               Math.cos(time * 47) * this.screenShake * 0.72);
           }
+          this.drawTrainingBeacon(time);
           this.powerups.forEach((pickup) => this.drawPowerup(pickup, time));
           this.enemies.forEach((enemy) => this.drawEnemy(enemy, time));
           this.drawBeamEffects(ctx, time);
@@ -2624,7 +2910,9 @@
         setKey(event.key, true);
         if (!event.repeat && event.key === "Shift") game.drone.startDash(game);
         if (!event.repeat && event.key.toLowerCase() === "p") game.pause();
-        if (!event.repeat && (event.key === "Enter" || event.key === " ") && game.state !== "playing" && game.state !== "paused") game.start();
+        if (!event.repeat && (event.key === "Enter" || event.key === " ") && game.state !== "playing" && game.state !== "paused") {
+          game.start(game.trainingMode ? "training" : "freeplay");
+        }
       });
       window.addEventListener("keyup", (event) => setKey(event.key, false));
       window.addEventListener("blur", () => {
@@ -2637,8 +2925,9 @@
       });
       startButton.addEventListener("click", () => {
         if (game.state === "paused") game.pause();
-        else game.start();
+        else game.start(game.trainingMode ? "training" : "freeplay");
       });
+      freePlayButton.addEventListener("click", () => game.start("freeplay"));
       pauseButton.addEventListener("click", () => game.pause());
       canvas.addEventListener("pointermove", (event) => {
         const bounds = canvas.getBoundingClientRect();
