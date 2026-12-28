@@ -159,6 +159,48 @@
       text-transform: uppercase;
     }
     .arena-readout strong { color: #a9eaff; font-weight: 500; }
+    .boss-hud {
+      position: absolute;
+      z-index: 2;
+      top: 43px;
+      left: 50%;
+      width: min(390px, calc(100% - 32px));
+      padding: 8px 11px 7px;
+      transform: translateX(-50%);
+      border: 1px solid rgba(255, 101, 115, .48);
+      border-radius: 7px;
+      background: rgba(15, 8, 29, .82);
+      box-shadow: 0 0 20px rgba(255, 65, 123, .16), inset 0 0 18px rgba(161, 108, 255, .08);
+      pointer-events: none;
+    }
+    .boss-hud[hidden] { display: none; }
+    .boss-hud-heading, .boss-health-caption {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      color: #ffc2d1;
+      font: 8px Consolas, "Courier New", monospace;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    .boss-hud-heading strong { color: #fff0f5; font-weight: 500; }
+    .boss-health-track {
+      height: 7px;
+      overflow: hidden;
+      margin: 6px 0 5px;
+      border: 1px solid rgba(255, 101, 115, .42);
+      border-radius: 5px;
+      background: rgba(35, 18, 45, .92);
+    }
+    .boss-health-track span {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #a16cff, #ff6573 58%, #ffc0d0);
+      box-shadow: 0 0 12px rgba(255, 101, 115, .8);
+      transition: width .16s ease-out;
+    }
+    .boss-health-caption { color: #9693bd; font-size: 7px; }
     canvas {
       display: block;
       width: 100%;
@@ -554,6 +596,11 @@
           <div class="arena-readout">UPLINK <strong id="uplinkText">STANDBY</strong></div>
         </div>
         <canvas id="gameCanvas" aria-label="Level 1 training field. Follow the tutorial, pilot the drone, and protect the communication tower."></canvas>
+        <div class="boss-hud" id="bossHud" hidden>
+          <div class="boss-hud-heading"><span>NULLWAVE // INTERFERENCE CORE</span><strong id="bossPhase">INBOUND</strong></div>
+          <div class="boss-health-track" id="bossHealthMeter" role="meter" aria-label="Interference boss health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="bossHealthBar"></span></div>
+          <div class="boss-health-caption"><span>CORE INTEGRITY</span><span id="bossHealthText">100%</span></div>
+        </div>
         <div class="scanline"></div>
         <section class="tutorial-panel" id="tutorialPanel" aria-live="polite" hidden>
           <div class="tutorial-step" id="tutorialStepLabel">STEP 1 / 3</div>
@@ -725,6 +772,11 @@
       const objectiveValue = document.getElementById("objectiveValue");
       const liveBadge = document.getElementById("liveBadge");
       const uplinkText = document.getElementById("uplinkText");
+      const bossHud = document.getElementById("bossHud");
+      const bossPhase = document.getElementById("bossPhase");
+      const bossHealthMeter = document.getElementById("bossHealthMeter");
+      const bossHealthBar = document.getElementById("bossHealthBar");
+      const bossHealthText = document.getElementById("bossHealthText");
 
       const COLORS = {
         teal: "#54e9ff",
@@ -1492,6 +1544,9 @@
           this.electricalZoneHitCooldowns = {};
           this.assaultWarningTimer = 0;
           this.nextAssaultAt = 12;
+          this.boss = null;
+          this.bossShots = [];
+          this.bossShockwaves = [];
           this.towerCollisionRadius = 30;
           this.trainingMode = true;
           this.trainingStage = 0;
@@ -1720,12 +1775,12 @@
             ? "Level 2 // Advanced Interference Battlefield"
             : mode === "training" ? "Protect the signal. Break the breach." : "Signal defense // Free-play response";
           introMessage.textContent = mode === "level2"
-            ? "Route through multiple comm paths, avoid rotating gates and pulsing arc fields, and intercept faster hostiles from corrupted breach zones."
+            ? "Survive two escalating breach waves, then defeat NULLWAVE by striking its exposed core between telegraphed attacks."
             : mode === "training"
               ? "Start with Level 1: Signal Protection Training. Learn to pilot your drone, activate its jammer, and protect the communication tower through a guided, low-threat mission."
               : "Free defense is an endless signal-response simulation. Protect the uplink, intercept hostiles, and survive escalating waves.";
           canvas.setAttribute("aria-label", mode === "level2"
-            ? "Level 2 advanced interference battlefield with rotating barriers, electrical zones, and hostile breach zones."
+            ? "Level 2 advanced interference battlefield with rotating barriers, electrical zones, and the NULLWAVE boss encounter."
             : mode === "training"
               ? "Level 1 training field. Follow the tutorial, pilot the drone, and protect the communication tower."
               : "Free defense battlefield. Pilot the drone and protect the communication tower.");
@@ -1743,6 +1798,9 @@
           this.electricalZoneHitCooldowns = {};
           this.assaultWarningTimer = 0;
           this.nextAssaultAt = 12;
+          this.boss = null;
+          this.bossShots = [];
+          this.bossShockwaves = [];
           this.wave = 1;
           this.waveCount = 0;
           this.waveTarget = this.trainingMode ? this.trainingGoal : 8;
@@ -2129,6 +2187,293 @@
           return true;
         }
 
+        beginBossFight() {
+          this.enemies.forEach((enemy) => {
+            this.createExplosion(enemy.x, enemy.y, enemy.color, 34);
+            this.burst(enemy.x, enemy.y, enemy.color, 5);
+          });
+          this.enemies = [];
+          this.bossShots = [];
+          this.bossShockwaves = [];
+          this.assaultWarningTimer = 0;
+          this.boss = {
+            x: this.width / 2,
+            y: -48,
+            radius: Math.min(42, Math.max(28, this.width * 0.065)),
+            health: 120,
+            maxHealth: 120,
+            phase: "arrival",
+            phaseTimer: 2.8,
+            attackType: "beam",
+            attackIndex: 0,
+            age: 0,
+            rotation: 0,
+            targetX: this.drone.x,
+            targetY: this.drone.y,
+            beamAngle: Math.PI / 2,
+            beamBaseAngle: Math.PI / 2,
+            beamHitCooldown: 0,
+            shieldHitCooldown: 0,
+            dashHitCooldown: 0,
+            contactCooldown: 0,
+            hitFlash: 0
+          };
+          this.wave = 3;
+          this.waveCount = 0;
+          this.waveTarget = 1;
+          this.spawnTimer = 1;
+          this.showPowerupNotice("INTERFERENCE CORE INBOUND · FINAL BATTLE", COLORS.red);
+          this.screenShake = Math.max(this.screenShake, 2.8);
+          this.triggerSlowMotion(0.72, 0.42);
+          this.updateHud();
+        }
+
+        startBossAttack(boss) {
+          boss.phase = boss.attackType;
+          boss.beamHitCooldown = 0;
+          if (boss.attackType === "beam") {
+            boss.phaseTimer = 1.45;
+            boss.beamBaseAngle = Math.atan2(this.drone.y - boss.y, this.drone.x - boss.x);
+            boss.beamAngle = boss.beamBaseAngle;
+            audio.playEffect("attack", 1.25);
+          } else if (boss.attackType === "salvo") {
+            boss.phaseTimer = 0.42;
+            const aim = Math.atan2(this.drone.y - boss.y, this.drone.x - boss.x);
+            for (let shot = -2; shot <= 2; shot++) {
+              const angle = aim + shot * 0.19;
+              const speed = 220 + (2 - Math.abs(shot)) * 14;
+              this.bossShots.push({
+                x: boss.x, y: boss.y + boss.radius * 0.42,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                radius: 7, life: 3.1,
+                color: shot % 2 ? COLORS.purple : COLORS.red
+              });
+            }
+            audio.playEffect("attack", 1.15);
+          } else {
+            boss.phaseTimer = 0.35;
+            this.bossShockwaves.push({
+              x: boss.x, y: boss.y, radius: 4, previousRadius: 0,
+              maxRadius: Math.hypot(this.width, this.height) * 1.1,
+              speed: Math.max(this.width, this.height) * 0.72,
+              thickness: 13, hit: false, phase: random(0, Math.PI * 2)
+            });
+            audio.playEffect("attack", 1.3);
+          }
+        }
+
+        updateBoss(dt) {
+          const boss = this.boss;
+          if (!boss || boss.phase === "defeated") return Boolean(boss);
+
+          boss.age += dt;
+          boss.rotation += dt * (boss.phase === "vulnerable" ? 0.42 : 0.88);
+          boss.hitFlash = Math.max(0, boss.hitFlash - dt);
+          boss.beamHitCooldown = Math.max(0, boss.beamHitCooldown - dt);
+          boss.shieldHitCooldown = Math.max(0, boss.shieldHitCooldown - dt);
+          boss.dashHitCooldown = Math.max(0, boss.dashHitCooldown - dt);
+          boss.contactCooldown = Math.max(0, boss.contactCooldown - dt);
+
+          if (boss.phase === "arrival") {
+            boss.phaseTimer = Math.max(0, boss.phaseTimer - dt);
+            const progress = 1 - boss.phaseTimer / 2.8;
+            const targetY = this.height * 0.18;
+            boss.y = -48 + (targetY + 48) * progress;
+            if (boss.phaseTimer === 0) {
+              boss.phase = "warning";
+              boss.phaseTimer = 1.5;
+              this.showPowerupNotice("PRISM BEAM LOCKING · MOVE NOW", COLORS.red);
+            }
+            return true;
+          }
+
+          boss.x = this.width / 2 + Math.sin(boss.age * 0.52) * this.width * 0.19;
+          boss.y = this.height * 0.18 + Math.sin(boss.age * 1.7) * Math.min(9, this.height * 0.018);
+          if (boss.phase === "warning") {
+            boss.targetX = this.drone.x;
+            boss.targetY = this.drone.y;
+            boss.beamAngle = Math.atan2(boss.targetY - boss.y, boss.targetX - boss.x);
+            boss.phaseTimer = Math.max(0, boss.phaseTimer - dt);
+            if (boss.phaseTimer === 0) this.startBossAttack(boss);
+          } else if (boss.phase === "beam") {
+            boss.beamAngle = boss.beamBaseAngle + Math.sin(boss.age * 3.6) * 0.28;
+            const reach = Math.hypot(this.width, this.height) * 1.2;
+            const endX = boss.x + Math.cos(boss.beamAngle) * reach;
+            const endY = boss.y + Math.sin(boss.beamAngle) * reach;
+            if (boss.beamHitCooldown === 0 &&
+              this.distanceToSegment(this.drone.x, this.drone.y, boss.x, boss.y, endX, endY) <
+              this.drone.radius + 10) {
+              boss.beamHitCooldown = 0.82;
+              this.resolveBossAttackHit(18, 19, COLORS.red);
+            }
+            boss.phaseTimer = Math.max(0, boss.phaseTimer - dt);
+          } else if (boss.phase === "salvo" || boss.phase === "shockwave") {
+            boss.phaseTimer = Math.max(0, boss.phaseTimer - dt);
+          } else if (boss.phase === "vulnerable") {
+            boss.phaseTimer = Math.max(0, boss.phaseTimer - dt);
+            if (boss.phaseTimer === 0) {
+              const patterns = ["beam", "salvo", "shockwave"];
+              boss.attackIndex = (boss.attackIndex + 1) % patterns.length;
+              boss.attackType = patterns[boss.attackIndex];
+              boss.phase = "warning";
+              boss.phaseTimer = 1.45;
+              this.showPowerupNotice(
+                boss.attackType === "beam" ? "PRISM BEAM CHARGING · EVADE"
+                  : boss.attackType === "salvo" ? "PRISM SALVO CHARGING · DODGE"
+                    : "CORE SHOCKWAVE CHARGING · PREPARE",
+                COLORS.red
+              );
+            }
+          }
+
+          if ((boss.phase === "beam" || boss.phase === "salvo" || boss.phase === "shockwave") &&
+            boss.phaseTimer === 0) {
+            boss.phase = "vulnerable";
+            boss.phaseTimer = 2.1;
+            this.showPowerupNotice("CORE EXPOSED · STRIKE NOW", COLORS.teal);
+          }
+
+          if (this.state !== "playing") return true;
+          this.updateBossShots(dt);
+          if (this.state !== "playing") return true;
+          this.updateBossShockwaves(dt);
+          if (this.state !== "playing") return true;
+
+          const bossDistance = Math.hypot(this.drone.x - boss.x, this.drone.y - boss.y);
+          if (boss.phase === "vulnerable" && this.drone.shieldActive &&
+            bossDistance <= this.drone.shieldRadius + boss.radius && boss.shieldHitCooldown === 0) {
+            boss.shieldHitCooldown = 0.5;
+            this.damageBoss(6);
+            this.drone.consumeShieldEnergy(8, this);
+          }
+          if (this.state !== "playing") return true;
+          if (boss.phase === "vulnerable" && this.drone.dashing &&
+            bossDistance <= boss.radius + this.drone.radius + 14 && boss.dashHitCooldown === 0) {
+            boss.dashHitCooldown = 0.55;
+            this.damageBoss(13);
+            this.addWaveEffect(boss.x, boss.y, 74, COLORS.teal, 0.32);
+          }
+          if (this.state !== "playing") return true;
+          if (bossDistance <= boss.radius + this.drone.radius + 2 && boss.contactCooldown === 0) {
+            boss.contactCooldown = 1.1;
+            if (this.drone.shieldActive) {
+              this.drone.consumeShieldEnergy(8, this);
+              this.burst(this.drone.x, this.drone.y, COLORS.purple, 10);
+            } else if (this.drone.invulnerability === 0) {
+              this.drone.invulnerability = 1.1;
+              this.damageDrone(22);
+            }
+          }
+          return true;
+        }
+
+        updateBossShots(dt) {
+          for (let i = this.bossShots.length - 1; i >= 0; i--) {
+            const shot = this.bossShots[i];
+            shot.x += shot.vx * dt;
+            shot.y += shot.vy * dt;
+            shot.life -= dt;
+            if (shot.life <= 0 || shot.x < -24 || shot.x > this.width + 24 ||
+              shot.y < -24 || shot.y > this.height + 24) {
+              this.bossShots.splice(i, 1);
+              continue;
+            }
+            if (Math.hypot(shot.x - this.drone.x, shot.y - this.drone.y) >
+              shot.radius + this.drone.radius) continue;
+
+            this.bossShots.splice(i, 1);
+            this.addWaveEffect(shot.x, shot.y, 38, shot.color, 0.24);
+            this.resolveBossAttackHit(14, 15, shot.color);
+            if (this.state !== "playing") return;
+          }
+        }
+
+        updateBossShockwaves(dt) {
+          for (let i = this.bossShockwaves.length - 1; i >= 0; i--) {
+            const wave = this.bossShockwaves[i];
+            wave.previousRadius = wave.radius;
+            wave.radius = Math.min(wave.maxRadius, wave.radius + wave.speed * dt);
+            const distance = Math.hypot(this.drone.x - wave.x, this.drone.y - wave.y);
+            const crossedDrone = distance + this.drone.radius >= wave.previousRadius &&
+              distance - this.drone.radius <= wave.radius;
+            if (!wave.hit && crossedDrone) {
+              wave.hit = true;
+              this.resolveBossAttackHit(19, 21, COLORS.purple);
+              if (this.state !== "playing") return;
+            }
+            if (wave.radius >= wave.maxRadius) this.bossShockwaves.splice(i, 1);
+          }
+        }
+
+        resolveBossAttackHit(damage, shieldCost, color) {
+          const x = this.drone.x;
+          const y = this.drone.y;
+          if (this.drone.shieldActive) {
+            this.drone.consumeShieldEnergy(shieldCost, this);
+            this.addWaveEffect(x, y, 56, color, 0.3);
+            this.burst(x, y, color, 9);
+            audio.playEffect("collision", 0.55);
+          } else if (this.drone.invulnerability === 0) {
+            this.drone.invulnerability = 1.1;
+            this.damageDrone(damage);
+          } else {
+            this.burst(x, y, color, 6);
+          }
+        }
+
+        damageBoss(amount) {
+          const boss = this.boss;
+          if (!boss || boss.phase !== "vulnerable" || this.state !== "playing") return false;
+          boss.health = Math.max(0, boss.health - amount);
+          boss.hitFlash = 0.22;
+          this.screenShake = Math.max(this.screenShake, 1.4);
+          this.createExplosion(boss.x, boss.y, COLORS.teal, 34);
+          this.burst(boss.x, boss.y, COLORS.teal, 7);
+          audio.playEffect("attackHit", 1.25);
+          this.triggerSlowMotion(0.12, 0.62);
+          if (boss.health === 0) this.completeBossFight();
+          return true;
+        }
+
+        completeBossFight() {
+          const boss = this.boss;
+          if (!boss || this.state !== "playing") return;
+          boss.phase = "defeated";
+          boss.phaseTimer = 1;
+          this.bossShots = [];
+          this.bossShockwaves = [];
+          this.score += 500;
+          this.state = "complete";
+          audio.setGameActive(false);
+          this.keys.shield = false;
+          this.drone.shieldActive = false;
+          this.drone.dashing = false;
+          this.drone.dashTimer = 0;
+          pauseButton.disabled = true;
+          liveBadge.textContent = "VICTORY";
+          uplinkText.textContent = "PROTECTED";
+          this.createExplosion(boss.x, boss.y, COLORS.teal, 190);
+          this.createExplosion(boss.x, boss.y, COLORS.purple, 142);
+          this.burst(boss.x, boss.y, COLORS.teal, 56);
+          this.burst(boss.x, boss.y, COLORS.purple, 34);
+          this.addWaveEffect(boss.x, boss.y, 250, COLORS.teal, 1.05);
+          this.addWaveEffect(boss.x, boss.y, 190, COLORS.purple, 0.82);
+          this.showPowerupNotice("NULLWAVE CORE ELIMINATED · NETWORK SECURE", COLORS.teal);
+          this.showOverlay(
+            "Interference core neutralized!",
+            "The NULLWAVE boss is defeated. The corrupted breach is sealed and the communication network is secure.",
+            "Replay Level 2"
+          );
+          overlayHint.textContent = "FINAL BOSS DEFEATED";
+          overlay.classList.add("victory");
+          this.configureSecondaryAction("training", "Replay Level 1");
+          freePlayButton.hidden = false;
+          this.best = Math.max(this.best, this.score);
+          this.saveBest();
+          this.updateHud();
+        }
+
         spawnEnemy(zoneIndex = null) {
           const margin = 28;
           const zones = this.enemyZones();
@@ -2445,7 +2790,7 @@
           this.waveEffects.push({
             x, y, maxRadius, color, duration, life: duration,
             radius: 8, interference, rotation: random(0, Math.PI * 2),
-            hitEnemies: new Set()
+            hitEnemies: new Set(), hitBoss: false
           });
         }
 
@@ -2477,6 +2822,10 @@
             this.waveTarget = 8 + (this.wave - 1) * 2;
             this.burst(this.width / 2, this.height * 0.32, COLORS.lime, 24);
             if (this.mode === "level2") {
+              if (this.wave >= 3) {
+                this.beginBossFight();
+                return;
+              }
               this.assaultWarningTimer = 1.3;
               this.showPowerupNotice("DUAL-LANE ASSAULT INBOUND · PREPARE", COLORS.red);
             }
@@ -2514,11 +2863,14 @@
             this.updateAdvancedBarriers(dt);
             if (this.state !== "playing") return;
           }
+          const bossEncounter = this.mode === "level2" && this.updateBoss(dt);
+          if (this.state !== "playing") return;
           if (this.trainingMode) {
             this.updateTraining(dt);
           } else {
-            const assaultWarning = this.mode === "level2" && this.updateLevel2Assault(dt);
-            if (!assaultWarning) {
+            const assaultWarning = !bossEncounter && this.mode === "level2" &&
+              this.updateLevel2Assault(dt);
+            if (!bossEncounter && !assaultWarning) {
               this.spawnTimer -= dt;
               if (this.spawnTimer <= 0) {
                 this.spawnEnemy();
@@ -2537,6 +2889,7 @@
           }
 
           this.updateWaveEffects(dt);
+          if (this.state !== "playing") return;
           for (let i = this.enemies.length - 1; i >= 0; i--) {
             const enemy = this.enemies[i];
             const droneDistance = this.enemyDistance(enemy, this.drone.x, this.drone.y);
@@ -2657,6 +3010,17 @@
                 if (this.damageEnemy(enemy)) this.addWaveEffect(enemy.x, enemy.y, 62, COLORS.teal, 0.32);
                 this.drone.consumeShieldEnergy(enemy.shieldCost, this);
               }
+              const boss = this.boss;
+              if (boss && boss.phase === "vulnerable" && !effect.hitBoss) {
+                const distance = Math.hypot(boss.x - effect.x, boss.y - effect.y);
+                if (distance + boss.radius >= previousRadius &&
+                  distance - boss.radius <= effect.radius) {
+                  effect.hitBoss = true;
+                  this.damageBoss(7);
+                  this.drone.consumeShieldEnergy(8, this);
+                  if (this.state !== "playing") return;
+                }
+              }
             }
             if (effect.life <= 0) this.waveEffects.splice(i, 1);
           }
@@ -2665,7 +3029,8 @@
         updateHud() {
           scoreValue.textContent = String(this.score).padStart(5, "0");
           timerValue.textContent = this.formatTime(this.elapsed);
-          enemyCount.textContent = String(this.enemies.length).padStart(2, "0");
+          enemyCount.textContent = String(this.enemies.length +
+            (this.boss && this.boss.phase !== "defeated" ? 1 : 0)).padStart(2, "0");
           enemyCount.classList.toggle("threat", this.enemies.length > 0);
           healthText.textContent = `${Math.ceil(this.drone.health)}%`;
           healthBar.style.width = `${this.drone.health}%`;
@@ -2731,12 +3096,32 @@
             }
           });
           powerupIdle.hidden = hasActivePowerup;
-          waveLabel.textContent = this.trainingMode ? "TRAINING LEVEL"
-            : this.mode === "level2" ? "LEVEL 2 WAVE" : "CURRENT WAVE";
-          objectiveLabel.textContent = this.trainingMode ? "TRAINING OBJECTIVE"
-            : this.mode === "level2" ? "LEVEL 2 OBJECTIVE" : "WAVE OBJECTIVE";
-          waveValue.textContent = String(this.wave).padStart(2, "0");
-          if (this.trainingMode) {
+          bossHud.hidden = !this.boss;
+          if (this.boss) {
+            const bossIntegrity = clamp(this.boss.health / this.boss.maxHealth * 100, 0, 100);
+            bossHealthBar.style.width = `${bossIntegrity}%`;
+            bossHealthMeter.setAttribute("aria-valuenow", String(Math.ceil(bossIntegrity)));
+            bossHealthText.textContent = `${Math.ceil(bossIntegrity)}%`;
+            bossPhase.textContent = this.boss.phase === "arrival" ? "INBOUND"
+              : this.boss.phase === "warning" ? `${this.boss.attackType.toUpperCase()} WARNING`
+                : this.boss.phase === "vulnerable" ? "CORE EXPOSED"
+                  : this.boss.phase === "defeated" ? "NEUTRALIZED"
+                    : this.boss.phase === "beam" ? "PRISM BEAM"
+                      : this.boss.phase === "salvo" ? "PRISM SALVO"
+                        : "SHOCKWAVE";
+          }
+          waveLabel.textContent = this.boss ? "FINAL ENCOUNTER"
+            : this.trainingMode ? "TRAINING LEVEL"
+              : this.mode === "level2" ? "LEVEL 2 WAVE" : "CURRENT WAVE";
+          objectiveLabel.textContent = this.boss ? "INTERFERENCE CORE"
+            : this.trainingMode ? "TRAINING OBJECTIVE"
+              : this.mode === "level2" ? "LEVEL 2 OBJECTIVE" : "WAVE OBJECTIVE";
+          waveValue.textContent = this.boss ? "BOSS" : String(this.wave).padStart(2, "0");
+          if (this.boss) {
+            const bossIntegrity = this.boss.health / this.boss.maxHealth * 100;
+            objectiveValue.textContent = `${Math.ceil(bossIntegrity)}% CORE INTEGRITY`;
+            waveProgress.style.width = `${100 - bossIntegrity}%`;
+          } else if (this.trainingMode) {
             let progress = 0;
             if (this.trainingStage === 1) {
               const waypoint = this.trainingWaypoint();
@@ -3536,6 +3921,259 @@
           ctx.restore();
         }
 
+        drawBoss(context, time) {
+          const boss = this.boss;
+          if (!boss) return;
+          const vulnerable = boss.phase === "vulnerable";
+          const defeated = boss.phase === "defeated";
+          const pulse = 0.78 + Math.sin(time * 6.5) * 0.22;
+          const coreColor = vulnerable ? COLORS.teal : defeated ? COLORS.lime : COLORS.red;
+          const bodyColor = vulnerable ? COLORS.purple : COLORS.red;
+          const scale = 0.9 + clamp(boss.y / this.height, 0, 1) * 0.2;
+          context.save();
+          context.globalAlpha = boss.phase === "arrival"
+            ? 0.42 + (1 - boss.phaseTimer / 2.8) * 0.58 : 1;
+          context.translate(boss.x, boss.y);
+          context.scale(scale, scale);
+
+          context.save();
+          context.rotate(-time * 0.9);
+          context.scale(1, 0.42);
+          context.globalAlpha *= vulnerable ? 0.36 : 0.22;
+          context.strokeStyle = coreColor;
+          context.shadowColor = coreColor;
+          context.shadowBlur = 18;
+          context.lineWidth = 1.4;
+          context.setLineDash([12, 7]);
+          context.lineDashOffset = time * 22;
+          context.beginPath();
+          context.ellipse(0, 0, boss.radius * 2.25, boss.radius * 1.55,
+            0, 0, Math.PI * 2);
+          context.stroke();
+          context.setLineDash([]);
+          for (let node = 0; node < 4; node++) {
+            const angle = time * 1.2 + node * Math.PI / 2;
+            context.fillStyle = node % 2 ? COLORS.purple : coreColor;
+            context.beginPath();
+            context.arc(Math.cos(angle) * boss.radius * 2.25,
+              Math.sin(angle) * boss.radius * 1.55, 3.2, 0, Math.PI * 2);
+            context.fill();
+          }
+          context.restore();
+
+          for (let side = -1; side <= 1; side += 2) {
+            context.save();
+            context.translate(side * boss.radius * 0.88, Math.sin(time * 3 + side) * 3);
+            context.rotate(side * (0.12 + Math.sin(time * 2.2 + side) * 0.08));
+            context.globalAlpha *= 0.86;
+            context.fillStyle = "rgba(36, 12, 43, .9)";
+            context.strokeStyle = bodyColor;
+            context.shadowColor = bodyColor;
+            context.shadowBlur = 16 * pulse;
+            context.lineWidth = 1.5;
+            context.beginPath();
+            context.moveTo(-boss.radius * 0.12, -boss.radius * 0.52);
+            context.lineTo(side * boss.radius * 0.82, -boss.radius * 0.28);
+            context.lineTo(side * boss.radius * 1.12, 0);
+            context.lineTo(side * boss.radius * 0.76, boss.radius * 0.32);
+            context.lineTo(-boss.radius * 0.12, boss.radius * 0.52);
+            context.closePath();
+            context.fill();
+            context.stroke();
+            context.strokeStyle = coreColor;
+            context.globalAlpha *= 0.76;
+            context.lineWidth = 1;
+            context.beginPath();
+            context.moveTo(side * boss.radius * 0.25, 0);
+            context.lineTo(side * boss.radius * 0.98, 0);
+            context.stroke();
+            context.fillStyle = coreColor;
+            context.shadowBlur = 12;
+            context.beginPath();
+            context.arc(side * boss.radius * 0.86, 0, 3.4 + pulse, 0, Math.PI * 2);
+            context.fill();
+            context.restore();
+          }
+
+          context.save();
+          context.rotate(boss.rotation * 0.55);
+          context.fillStyle = "rgba(18, 12, 42, .96)";
+          context.strokeStyle = bodyColor;
+          context.shadowColor = bodyColor;
+          context.shadowBlur = 22 * pulse;
+          context.lineWidth = 2;
+          context.beginPath();
+          for (let vertex = 0; vertex < 8; vertex++) {
+            const angle = vertex * Math.PI / 4 - Math.PI / 8;
+            const radius = boss.radius * (vertex % 2 ? 0.9 : 1.15);
+            const x = Math.cos(angle) * radius;
+            const y = Math.sin(angle) * radius * 0.82;
+            if (vertex === 0) context.moveTo(x, y);
+            else context.lineTo(x, y);
+          }
+          context.closePath();
+          context.fill();
+          context.stroke();
+          context.strokeStyle = COLORS.purple;
+          context.lineWidth = 1;
+          context.beginPath();
+          context.arc(0, 0, boss.radius * 0.78, 0.2, Math.PI * 1.8);
+          context.stroke();
+          context.restore();
+
+          const coreGlow = context.createRadialGradient(0, 0, 2, 0, 0, boss.radius * 0.72);
+          coreGlow.addColorStop(0, "#ffffff");
+          coreGlow.addColorStop(0.18, coreColor);
+          coreGlow.addColorStop(0.56, vulnerable ? "rgba(84, 233, 255, .48)" : "rgba(255, 101, 115, .34)");
+          coreGlow.addColorStop(1, "rgba(12, 12, 35, 0)");
+          context.globalAlpha = defeated ? 0.52 : 0.9;
+          context.fillStyle = coreGlow;
+          context.shadowColor = coreColor;
+          context.shadowBlur = 20 * pulse;
+          context.beginPath();
+          context.arc(0, 0, boss.radius * 0.72, 0, Math.PI * 2);
+          context.fill();
+          context.globalAlpha = 0.92;
+          context.strokeStyle = coreColor;
+          context.lineWidth = 1.5;
+          context.beginPath();
+          context.arc(0, 0, boss.radius * (0.4 + pulse * 0.06), time * 1.6,
+            time * 1.6 + Math.PI * (vulnerable ? 1.65 : 1.25));
+          context.stroke();
+          context.fillStyle = "#f4feff";
+          context.beginPath();
+          context.arc(0, 0, boss.radius * 0.16, 0, Math.PI * 2);
+          context.fill();
+          context.restore();
+
+          context.save();
+          context.globalAlpha = 0.84;
+          context.fillStyle = coreColor;
+          context.shadowColor = coreColor;
+          context.shadowBlur = 9;
+          context.font = "8px Consolas, monospace";
+          context.textAlign = "center";
+          context.fillText(defeated ? "NULLWAVE // OFFLINE" : "NULLWAVE // INTERFERENCE CORE",
+            boss.x, boss.y - boss.radius * 1.8);
+          context.restore();
+        }
+
+        drawBossAttacks(context, time) {
+          const boss = this.boss;
+          if (!boss) return;
+          const reach = Math.hypot(this.width, this.height) * 1.2;
+          if (boss.phase === "warning") {
+            const pulse = 0.52 + Math.sin(time * 15) * 0.34;
+            const targetX = boss.attackType === "beam" ? boss.x + Math.cos(boss.beamAngle) * reach : boss.targetX;
+            const targetY = boss.attackType === "beam" ? boss.y + Math.sin(boss.beamAngle) * reach : boss.targetY;
+            context.save();
+            context.globalAlpha = pulse;
+            context.strokeStyle = COLORS.red;
+            context.fillStyle = "rgba(255, 101, 115, .08)";
+            context.shadowColor = COLORS.red;
+            context.shadowBlur = 14;
+            context.lineWidth = 1.3;
+            context.setLineDash([7, 6]);
+            context.lineDashOffset = -time * 30;
+            if (boss.attackType !== "shockwave") {
+              context.beginPath();
+              context.moveTo(boss.x, boss.y);
+              context.lineTo(targetX, targetY);
+              context.stroke();
+            }
+            context.setLineDash([]);
+            if (boss.attackType === "shockwave") {
+              context.beginPath();
+              context.ellipse(boss.x, boss.y, 31 + Math.sin(time * 9) * 5,
+                17 + Math.sin(time * 9) * 3, 0, 0, Math.PI * 2);
+              context.stroke();
+            } else {
+              context.beginPath();
+              context.arc(boss.targetX, boss.targetY, 18 + Math.sin(time * 10) * 3,
+                0, Math.PI * 2);
+              context.stroke();
+              context.beginPath();
+              context.moveTo(boss.targetX - 25, boss.targetY);
+              context.lineTo(boss.targetX + 25, boss.targetY);
+              context.moveTo(boss.targetX, boss.targetY - 25);
+              context.lineTo(boss.targetX, boss.targetY + 25);
+              context.stroke();
+            }
+            context.font = "8px Consolas, monospace";
+            context.textAlign = "center";
+            context.fillStyle = "#ffe6eb";
+            context.fillText(`${boss.attackType.toUpperCase()} IN ${boss.phaseTimer.toFixed(1)}s`,
+              boss.x, boss.y + boss.radius + 22);
+            context.restore();
+          }
+
+          if (boss.phase === "beam") {
+            const endX = boss.x + Math.cos(boss.beamAngle) * reach;
+            const endY = boss.y + Math.sin(boss.beamAngle) * reach;
+            context.save();
+            context.lineCap = "round";
+            context.globalAlpha = 0.26 + Math.sin(time * 45) * 0.06;
+            context.strokeStyle = COLORS.red;
+            context.shadowColor = COLORS.red;
+            context.shadowBlur = 24;
+            context.lineWidth = 15;
+            context.beginPath();
+            context.moveTo(boss.x, boss.y);
+            context.lineTo(endX, endY);
+            context.stroke();
+            context.globalAlpha = 0.9;
+            context.strokeStyle = "#fff0f4";
+            context.shadowBlur = 12;
+            context.lineWidth = 2;
+            context.beginPath();
+            context.moveTo(boss.x, boss.y);
+            context.lineTo(endX, endY);
+            context.stroke();
+            context.restore();
+          }
+
+          this.bossShots.forEach((shot) => {
+            context.save();
+            context.globalAlpha = 0.9;
+            context.fillStyle = shot.color;
+            context.shadowColor = shot.color;
+            context.shadowBlur = 18;
+            context.beginPath();
+            context.arc(shot.x, shot.y, shot.radius, 0, Math.PI * 2);
+            context.fill();
+            context.globalAlpha = 0.72;
+            context.strokeStyle = "#fff3f6";
+            context.lineWidth = 1;
+            context.beginPath();
+            context.arc(shot.x, shot.y, shot.radius + 4, time * 3, time * 3 + Math.PI * 1.4);
+            context.stroke();
+            context.restore();
+          });
+
+          this.bossShockwaves.forEach((wave) => {
+            const alpha = clamp(1 - wave.radius / wave.maxRadius, 0.16, 0.86);
+            context.save();
+            context.translate(wave.x, wave.y);
+            context.rotate(wave.phase + time * 0.8);
+            context.scale(1, 0.55);
+            context.globalAlpha = alpha;
+            context.strokeStyle = COLORS.purple;
+            context.shadowColor = COLORS.red;
+            context.shadowBlur = 18;
+            for (let layer = 0; layer < 3; layer++) {
+              const radius = Math.max(2, wave.radius - layer * wave.thickness * 1.8);
+              context.lineWidth = layer === 0 ? 3 : 1.2;
+              context.setLineDash(layer === 1 ? [10, 8] : []);
+              context.lineDashOffset = -time * (18 + layer * 7);
+              context.beginPath();
+              context.ellipse(0, 0, radius, radius * 0.42, 0, 0, Math.PI * 2);
+              context.stroke();
+            }
+            context.setLineDash([]);
+            context.restore();
+          });
+        }
+
         drawExplosionEffects(context) {
           this.explosions.forEach((effect) => {
             const progress = 1 - effect.life / effect.duration;
@@ -3807,6 +4445,8 @@
           this.drawTrainingBeacon(time);
           this.powerups.forEach((pickup) => this.drawPowerup(pickup, time));
           this.enemies.forEach((enemy) => this.drawEnemy(enemy, time));
+          this.drawBoss(ctx, time);
+          this.drawBossAttacks(ctx, time);
           this.drawBeamEffects(ctx, time);
           this.drawExplosionEffects(ctx);
           this.drawWaveEffects(ctx, time);
