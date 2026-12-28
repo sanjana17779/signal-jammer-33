@@ -241,6 +241,18 @@
     .integrity span { flex: 1; height: 5px; border-radius: 5px; background: #242747; transition: background .2s, box-shadow .2s; }
     .integrity span.active { background: var(--teal); box-shadow: 0 0 8px rgba(84, 233, 255, .5); }
     .integrity span.damaged { background: var(--red); box-shadow: 0 0 8px rgba(255, 101, 115, .3); }
+    .energy-meter { height: 6px; overflow: hidden; border-radius: 6px; background: #242747; }
+    .energy-meter span {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #5b86ff, #54e9ff 65%, #b1f8ff);
+      box-shadow: 0 0 10px rgba(84, 233, 255, .48);
+      transition: width .12s linear, background .2s;
+    }
+    .energy-meter span.active { background: linear-gradient(90deg, #9e74ff, #54e9ff); }
+    .energy-meter span.low { background: linear-gradient(90deg, #ff637c, #ffa0b2); box-shadow: 0 0 10px rgba(255, 99, 124, .4); }
     .wave-progress { height: 5px; overflow: hidden; margin-top: 9px; border-radius: 4px; background: #242747; }
     .wave-progress span { height: 100%; width: 0; display: block; background: var(--lime); transition: width .25s; }
     .control-row { justify-content: space-between; gap: 8px; margin: 10px 0; color: #a2a5ca; font-size: 11px; }
@@ -339,7 +351,7 @@
             <h3 id="overlayTitle">Perimeter breach detected</h3>
             <p id="overlayMessage">Pilot your defense drone and intercept hostile signals before they reach the network core.</p>
             <button class="primary-button" id="startButton">Initialize defense</button>
-            <span class="overlay-hint" id="overlayHint">FLIGHT: WASD / ARROWS &nbsp;·&nbsp; FIRE: SPACE OR CLICK</span>
+            <span class="overlay-hint" id="overlayHint">FLIGHT: WASD / ARROWS &nbsp;·&nbsp; HOLD SPACE TO JAM</span>
           </div>
         </div>
       </div>
@@ -354,6 +366,9 @@
           <div class="integrity" id="integrityBars" aria-label="Core integrity">
             <span class="active"></span><span class="active"></span><span class="active"></span><span class="active"></span><span class="active"></span>
           </div>
+          <div class="hud-row" style="margin-top:17px"><span class="label">SHIELD ENERGY</span><span class="value" id="energyText">100%</span></div>
+          <div class="energy-meter" aria-label="Signal jammer energy"><span id="energyBar"></span></div>
+          <div class="hud-row"><span class="label">FIELD STATUS</span><span class="value" id="shieldStatus">READY</span></div>
           <div class="hud-row" style="margin-top:17px"><span class="label">CURRENT WAVE</span><span class="value" id="waveValue">01</span></div>
           <div class="wave-progress"><span id="waveProgress"></span></div>
           <div class="hud-row"><span class="label">BEST SCORE</span><span class="value" id="bestValue">00000</span></div>
@@ -363,10 +378,10 @@
           <div class="section-heading"><h3 class="section-label">Controls</h3></div>
           <div class="control-row"><span>Steer drone</span><span class="key-group"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span></div>
           <div class="control-row"><span>Arrow controls</span><span class="key-group"><kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd></span></div>
-          <div class="control-row"><span>Fire pulse</span><kbd>SPACE</kbd></div>
+          <div class="control-row"><span>Jam field (hold)</span><kbd>SPACE</kbd></div>
           <div class="control-row"><span>Pause / resume</span><kbd>P</kbd></div>
           <div class="divider"></div>
-          <p class="mission-note"><strong>Protocol:</strong> Intercept red hostiles and avoid direct impacts. Breaches and collisions reduce core integrity. Threats accelerate each wave.</p>
+          <p class="mission-note"><strong>Protocol:</strong> Hold the shield to intercept hostile signals. The field drains energy while active; release to recharge. Emptying the cell triggers cooldown.</p>
         </section>
       </aside>
     </section>
@@ -390,6 +405,9 @@
       const bestValue = document.getElementById("bestValue");
       const integrityText = document.getElementById("integrityText");
       const integrityBars = [...document.querySelectorAll("#integrityBars span")];
+      const energyText = document.getElementById("energyText");
+      const energyBar = document.getElementById("energyBar");
+      const shieldStatus = document.getElementById("shieldStatus");
       const waveValue = document.getElementById("waveValue");
       const waveProgress = document.getElementById("waveProgress");
       const liveBadge = document.getElementById("liveBadge");
@@ -418,8 +436,12 @@
           this.velocityX = 0;
           this.velocityY = 0;
           this.rotation = -Math.PI / 2;
-          this.cooldown = 0;
           this.invulnerability = 0;
+          this.energy = 100;
+          this.shieldRadius = 66;
+          this.shieldActive = false;
+          this.shieldCooldown = 0;
+          this.shieldSpent = false;
         }
 
         reset(width, height) {
@@ -428,8 +450,11 @@
           this.velocityX = 0;
           this.velocityY = 0;
           this.rotation = -Math.PI / 2;
-          this.cooldown = 0;
           this.invulnerability = 0;
+          this.energy = 100;
+          this.shieldActive = false;
+          this.shieldCooldown = 0;
+          this.shieldSpent = false;
         }
 
         update(dt, game) {
@@ -474,20 +499,36 @@
             );
             this.rotation += angleDelta * (1 - Math.exp(-13 * dt));
           }
-          this.cooldown = Math.max(0, this.cooldown - dt);
           this.invulnerability = Math.max(0, this.invulnerability - dt);
-          if (game.keys.fire && this.cooldown === 0) {
-            const noseX = Math.cos(this.rotation);
-            const noseY = Math.sin(this.rotation);
-            game.bolts.push({
-              x: this.x + noseX * 21,
-              y: this.y + noseY * 21,
-              vx: noseX * 500,
-              vy: noseY * 500,
-              radius: 2.5
-            });
-            this.cooldown = 0.22;
+
+          this.shieldCooldown = Math.max(0, this.shieldCooldown - dt);
+          if (!game.keys.shield) this.shieldSpent = false;
+          const wasShieldActive = this.shieldActive;
+          this.shieldActive = game.keys.shield && !this.shieldSpent &&
+            this.shieldCooldown === 0 && this.energy > 0;
+          if (this.shieldActive) {
+            if (!wasShieldActive) {
+              game.addWaveEffect(this.x, this.y, 104, COLORS.teal, 0.58, true);
+            }
+            this.energy = Math.max(0, this.energy - 24 * dt);
+            if (this.energy === 0) this.depleteShield(game);
+          } else {
+            this.energy = Math.min(100, this.energy + 19 * dt);
           }
+        }
+
+        consumeShieldEnergy(amount, game) {
+          const hadEnergy = this.energy > 0;
+          this.energy = Math.max(0, this.energy - amount);
+          if (hadEnergy && this.energy === 0) this.depleteShield(game);
+        }
+
+        depleteShield(game) {
+          this.shieldActive = false;
+          this.shieldSpent = true;
+          this.shieldCooldown = 2.6;
+          game.addWaveEffect(this.x, this.y, 118, COLORS.purple, 0.62);
+          game.burst(this.x, this.y, COLORS.purple, 16);
         }
 
         draw(context, time) {
@@ -498,6 +539,33 @@
             context.globalAlpha = 0.42;
           }
           context.rotate(this.rotation + Math.PI / 2);
+
+          if (this.shieldActive) {
+            const shieldPulse = 1 + Math.sin(time * 8) * 0.025;
+            const shieldGradient = context.createRadialGradient(0, 0, this.radius * 0.3, 0, 0, this.shieldRadius);
+            shieldGradient.addColorStop(0, "rgba(84, 233, 255, 0.015)");
+            shieldGradient.addColorStop(0.7, "rgba(84, 233, 255, 0.055)");
+            shieldGradient.addColorStop(1, "rgba(169, 139, 255, 0.14)");
+            context.fillStyle = shieldGradient;
+            context.beginPath();
+            context.arc(0, 0, this.shieldRadius * shieldPulse, 0, Math.PI * 2);
+            context.fill();
+            context.strokeStyle = COLORS.teal;
+            context.lineWidth = 1.5;
+            context.shadowColor = COLORS.teal;
+            context.shadowBlur = 20;
+            context.beginPath();
+            context.arc(0, 0, this.shieldRadius * shieldPulse, 0, Math.PI * 2);
+            context.stroke();
+            context.globalAlpha = 0.58;
+            context.strokeStyle = COLORS.purple;
+            context.lineWidth = 1;
+            context.shadowColor = COLORS.purple;
+            context.beginPath();
+            context.arc(0, 0, this.shieldRadius * 0.88, time * 0.7, time * 0.7 + Math.PI * 1.25);
+            context.stroke();
+            context.globalAlpha = 1;
+          }
 
           const engineFlicker = 7 + Math.sin(time * 18) * 2;
           const exhaust = context.createLinearGradient(0, 12, 0, 12 + engineFlicker);
@@ -600,11 +668,11 @@
           this.spawnTimer = 0;
           this.elapsed = 0;
           this.lastFrame = 0;
-          this.keys = { left: false, right: false, up: false, down: false, fire: false };
+          this.keys = { left: false, right: false, up: false, down: false, shield: false };
           this.pointerTarget = null;
           this.enemies = [];
-          this.bolts = [];
           this.particles = [];
+          this.waveEffects = [];
           this.stars = [];
           this.drone = new PlayerDrone();
           this.resizeObserver = new ResizeObserver(() => this.resize());
@@ -660,9 +728,9 @@
           this.spawnTimer = 0.7;
           this.elapsed = 0;
           this.enemies = [];
-          this.bolts = [];
           this.particles = [];
-          this.keys.fire = false;
+          this.waveEffects = [];
+          this.keys.shield = false;
           this.pointerTarget = null;
           this.drone.reset(this.width, this.height);
           overlay.classList.add("hidden");
@@ -675,9 +743,12 @@
         pause() {
           if (this.state === "playing") {
             this.state = "paused";
+            this.keys.shield = false;
+            this.drone.shieldActive = false;
             this.showOverlay("System paused", "Defense simulation is on hold. Resume when you are ready.", "Resume defense");
             liveBadge.textContent = "PAUSED";
             uplinkText.textContent = "HOLD";
+            this.updateHud();
           } else if (this.state === "paused") {
             this.state = "playing";
             overlay.classList.add("hidden");
@@ -692,13 +763,14 @@
           startButton.textContent = buttonText;
           overlayHint.textContent = this.state === "paused"
             ? "PRESS P TO RESUME"
-            : "FLIGHT: WASD / ARROWS  ·  FIRE: SPACE OR CLICK";
+            : "FLIGHT: WASD / ARROWS  ·  HOLD SPACE TO JAM";
           overlay.classList.remove("hidden");
         }
 
         end() {
           this.state = "over";
-          this.keys.fire = false;
+          this.keys.shield = false;
+          this.drone.shieldActive = false;
           pauseButton.disabled = true;
           liveBadge.textContent = "BREACHED";
           uplinkText.textContent = "OFFLINE";
@@ -735,9 +807,29 @@
           }
         }
 
+        addWaveEffect(x, y, maxRadius, color, duration, interference = false) {
+          this.waveEffects.push({
+            x, y, maxRadius, color, duration, life: duration,
+            radius: 8, interference, hitEnemies: new Set()
+          });
+        }
+
+        neutralizeEnemy(enemy) {
+          this.score += enemy.type === "heavy" ? 25 : 10;
+          this.waveCount++;
+          this.burst(enemy.x, enemy.y, enemy.type === "heavy" ? COLORS.amber : COLORS.teal, 12);
+          if (this.waveCount >= this.waveTarget) {
+            this.wave++;
+            this.waveCount = 0;
+            this.waveTarget = 8 + (this.wave - 1) * 2;
+            this.burst(this.width / 2, this.height * 0.32, COLORS.lime, 24);
+          }
+        }
+
         update(dt) {
           if (this.state !== "playing") {
             this.updateParticles(dt * 0.45);
+            this.updateWaveEffects(dt * 0.45);
             return;
           }
           this.elapsed += dt;
@@ -746,15 +838,6 @@
           if (this.spawnTimer <= 0) {
             this.spawnEnemy();
             this.spawnTimer = Math.max(0.34, random(0.72, 1.25) - (this.wave - 1) * 0.055);
-          }
-
-          for (let i = this.bolts.length - 1; i >= 0; i--) {
-            const bolt = this.bolts[i];
-            bolt.x += bolt.vx * dt;
-            bolt.y += bolt.vy * dt;
-            if (bolt.x < -10 || bolt.x > this.width + 10 || bolt.y < -10 || bolt.y > this.height + 10) {
-              this.bolts.splice(i, 1);
-            }
           }
 
           for (let i = this.enemies.length - 1; i >= 0; i--) {
@@ -773,11 +856,19 @@
             }
           }
 
+          this.updateWaveEffects(dt);
           for (let i = this.enemies.length - 1; i >= 0; i--) {
             const enemy = this.enemies[i];
             const dx = enemy.x - this.drone.x;
             const dy = enemy.y - this.drone.y;
             const contactRadius = enemy.radius + this.drone.radius;
+            if (this.drone.shieldActive && dx * dx + dy * dy <= (this.drone.shieldRadius + enemy.radius) ** 2) {
+              this.enemies.splice(i, 1);
+              this.neutralizeEnemy(enemy);
+              this.addWaveEffect(enemy.x, enemy.y, 74, COLORS.teal, 0.38);
+              this.drone.consumeShieldEnergy(enemy.type === "heavy" ? 24 : 15, this);
+              continue;
+            }
             if (dx * dx + dy * dy < contactRadius * contactRadius) {
               this.enemies.splice(i, 1);
               this.burst(enemy.x, enemy.y, COLORS.red, 14);
@@ -791,37 +882,6 @@
                 }
               }
             }
-          }
-
-          for (let b = this.bolts.length - 1; b >= 0; b--) {
-            const bolt = this.bolts[b];
-            let hit = false;
-            for (let e = this.enemies.length - 1; e >= 0; e--) {
-              const enemy = this.enemies[e];
-              const dx = bolt.x - enemy.x;
-              const dy = bolt.y - enemy.y;
-              if (dx * dx + dy * dy < (enemy.radius + bolt.radius + 3) ** 2) {
-                enemy.health--;
-                this.bolts.splice(b, 1);
-                hit = true;
-                if (enemy.health <= 0) {
-                  this.enemies.splice(e, 1);
-                  this.score += enemy.type === "heavy" ? 25 : 10;
-                  this.waveCount++;
-                  this.burst(enemy.x, enemy.y, enemy.type === "heavy" ? COLORS.amber : COLORS.teal, 12);
-                  if (this.waveCount >= this.waveTarget) {
-                    this.wave++;
-                    this.waveCount = 0;
-                    this.waveTarget = 8 + (this.wave - 1) * 2;
-                    this.burst(this.width / 2, this.height * 0.32, COLORS.lime, 24);
-                  }
-                } else {
-                  this.burst(enemy.x, enemy.y, COLORS.amber, 5);
-                }
-                break;
-              }
-            }
-            if (hit) continue;
           }
           this.updateParticles(dt);
           this.updateHud();
@@ -839,6 +899,30 @@
           }
         }
 
+        updateWaveEffects(dt) {
+          for (let i = this.waveEffects.length - 1; i >= 0; i--) {
+            const effect = this.waveEffects[i];
+            const previousRadius = effect.radius;
+            effect.life -= dt;
+            const progress = 1 - Math.max(0, effect.life) / effect.duration;
+            effect.radius = 8 + (effect.maxRadius - 8) * progress;
+            if (effect.interference && effect.life > 0) {
+              for (let enemyIndex = this.enemies.length - 1; enemyIndex >= 0; enemyIndex--) {
+                const enemy = this.enemies[enemyIndex];
+                if (effect.hitEnemies.has(enemy)) continue;
+                const distance = Math.hypot(enemy.x - effect.x, enemy.y - effect.y);
+                if (distance + enemy.radius < previousRadius || distance - enemy.radius > effect.radius) continue;
+                effect.hitEnemies.add(enemy);
+                this.enemies.splice(enemyIndex, 1);
+                this.neutralizeEnemy(enemy);
+                this.addWaveEffect(enemy.x, enemy.y, 62, COLORS.teal, 0.32);
+                this.drone.consumeShieldEnergy(8, this);
+              }
+            }
+            if (effect.life <= 0) this.waveEffects.splice(i, 1);
+          }
+        }
+
         updateHud() {
           scoreValue.textContent = String(this.score).padStart(5, "0");
           integrityText.textContent = `${this.integrity * 20}%`;
@@ -846,6 +930,23 @@
             bar.classList.toggle("active", index < this.integrity);
             bar.classList.toggle("damaged", index >= this.integrity);
           });
+          energyText.textContent = `${Math.ceil(this.drone.energy)}%`;
+          energyBar.style.width = `${this.drone.energy}%`;
+          energyBar.classList.toggle("active", this.drone.shieldActive);
+          energyBar.classList.toggle("low", this.drone.energy < 25);
+          if (this.state === "paused") {
+            shieldStatus.textContent = "PAUSED";
+          } else if (this.state === "over") {
+            shieldStatus.textContent = "OFFLINE";
+          } else if (this.drone.shieldActive) {
+            shieldStatus.textContent = "ACTIVE";
+          } else if (this.drone.shieldCooldown > 0) {
+            shieldStatus.textContent = `COOL ${this.drone.shieldCooldown.toFixed(1)}s`;
+          } else if (this.drone.energy < 100) {
+            shieldStatus.textContent = "RECHARGING";
+          } else {
+            shieldStatus.textContent = "READY";
+          }
           waveValue.textContent = String(this.wave).padStart(2, "0");
           waveProgress.style.width = `${Math.min(100, this.waveCount / this.waveTarget * 100)}%`;
           this.updateBestDisplay();
@@ -1074,24 +1175,33 @@
           ctx.restore();
         }
 
+        drawWaveEffects(context) {
+          this.waveEffects.forEach((effect) => {
+            const progress = 1 - effect.life / effect.duration;
+            const radius = 8 + (effect.maxRadius - 8) * progress;
+            const alpha = Math.max(0, 1 - progress);
+            context.save();
+            context.globalAlpha = alpha;
+            context.strokeStyle = effect.color;
+            context.shadowColor = effect.color;
+            context.shadowBlur = 18 * alpha;
+            context.lineWidth = 2 * alpha + 0.5;
+            context.beginPath();
+            context.arc(effect.x, effect.y, radius, 0, Math.PI * 2);
+            context.stroke();
+            context.globalAlpha = alpha * 0.42;
+            context.lineWidth = 1;
+            context.beginPath();
+            context.arc(effect.x, effect.y, radius * 0.82, 0, Math.PI * 2);
+            context.stroke();
+            context.restore();
+          });
+        }
+
         draw(time) {
           this.drawBackground(time);
           this.enemies.forEach((enemy) => this.drawEnemy(enemy, time));
-          this.bolts.forEach((bolt) => {
-            ctx.save();
-            ctx.strokeStyle = COLORS.teal;
-            ctx.shadowColor = COLORS.teal;
-            ctx.shadowBlur = 12;
-            ctx.lineWidth = 2.5;
-            const length = Math.hypot(bolt.vx, bolt.vy) || 1;
-            const directionX = bolt.vx / length;
-            const directionY = bolt.vy / length;
-            ctx.beginPath();
-            ctx.moveTo(bolt.x - directionX * 8, bolt.y - directionY * 8);
-            ctx.lineTo(bolt.x + directionX * 6, bolt.y + directionY * 6);
-            ctx.stroke();
-            ctx.restore();
-          });
+          this.drawWaveEffects(ctx);
           this.particles.forEach((particle) => {
             ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
             ctx.fillStyle = particle.color;
@@ -1116,7 +1226,7 @@
         if (key === "ArrowRight" || key.toLowerCase() === "d") game.keys.right = isDown;
         if (key === "ArrowUp" || key.toLowerCase() === "w") game.keys.up = isDown;
         if (key === "ArrowDown" || key.toLowerCase() === "s") game.keys.down = isDown;
-        if (key === " " || key === "Spacebar") game.keys.fire = isDown;
+        if (key === " " || key === "Spacebar") game.keys.shield = isDown;
       };
 
       window.addEventListener("keydown", (event) => {
@@ -1134,7 +1244,7 @@
         game.keys.right = false;
         game.keys.up = false;
         game.keys.down = false;
-        game.keys.fire = false;
+        game.keys.shield = false;
         if (game.state === "playing") game.pause();
       });
       startButton.addEventListener("click", () => {
@@ -1152,11 +1262,11 @@
       canvas.addEventListener("pointerdown", (event) => {
         if (game.state !== "playing") return;
         canvas.setPointerCapture(event.pointerId);
-        game.keys.fire = true;
+        game.keys.shield = true;
       });
-      canvas.addEventListener("pointerup", () => { game.keys.fire = false; });
-      canvas.addEventListener("pointercancel", () => { game.keys.fire = false; });
-      canvas.addEventListener("pointerleave", () => { game.keys.fire = false; });
+      canvas.addEventListener("pointerup", () => { game.keys.shield = false; });
+      canvas.addEventListener("pointercancel", () => { game.keys.shield = false; });
+      canvas.addEventListener("pointerleave", () => { game.keys.shield = false; });
     })();
   </script>
 </body>
