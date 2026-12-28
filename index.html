@@ -1,0 +1,850 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#071014">
+  <title>G0465 // Signal Jammer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #071014;
+      --panel: #0c191d;
+      --panel-2: #102126;
+      --line: #1d383d;
+      --muted: #789196;
+      --text: #e4f2ee;
+      --teal: #58f0c1;
+      --lime: #cdfa75;
+      --red: #ff6573;
+      --amber: #ffcf70;
+      font-family: "Segoe UI", "Helvetica Neue", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      min-width: 320px;
+      min-height: 100vh;
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 48% -15%, rgba(35, 91, 83, .28), transparent 55%),
+        var(--bg);
+    }
+
+    button { font: inherit; }
+
+    .shell {
+      width: min(1440px, 100%);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: 22px clamp(14px, 3vw, 42px) 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .topbar, .brand, .top-actions, .section-heading, .hud-row, .control-row {
+      display: flex;
+      align-items: center;
+    }
+
+    .topbar { justify-content: space-between; gap: 20px; }
+    .brand { gap: 13px; }
+    .brand-mark {
+      width: 43px;
+      height: 43px;
+      display: grid;
+      place-items: center;
+      color: var(--teal);
+      border: 1px solid rgba(88, 240, 193, .45);
+      border-radius: 12px;
+      background: rgba(88, 240, 193, .08);
+      box-shadow: inset 0 0 18px rgba(88, 240, 193, .08);
+    }
+    .brand-mark svg { width: 24px; height: 24px; }
+    .eyebrow, .label, .section-label, .status, .tag {
+      font-family: Consolas, "Courier New", monospace;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    .eyebrow { color: var(--teal); font-size: 10px; margin: 0 0 4px; }
+    h1 { margin: 0; font-size: clamp(17px, 2vw, 22px); letter-spacing: .045em; font-weight: 650; }
+    .top-actions { gap: 10px; }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 11px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: #a7bfba;
+      font-size: 10px;
+      white-space: nowrap;
+    }
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--teal);
+      box-shadow: 0 0 10px var(--teal);
+    }
+    .icon-button {
+      width: 38px; height: 38px;
+      display: grid; place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      color: #a7bfba;
+      background: var(--panel);
+      cursor: pointer;
+      transition: border-color .2s, color .2s, background .2s;
+    }
+    .icon-button:hover { color: var(--teal); border-color: var(--teal); }
+    .icon-button svg { width: 17px; height: 17px; }
+
+    .intro {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 24px;
+      padding: 4px 1px 0;
+    }
+    .intro h2 { margin: 0 0 7px; font-size: clamp(21px, 3vw, 30px); letter-spacing: -.025em; }
+    .intro p { max-width: 650px; margin: 0; color: #8ca3a2; font-size: 13px; line-height: 1.65; }
+    .tag {
+      color: #9db8b1;
+      font-size: 10px;
+      white-space: nowrap;
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: rgba(12, 25, 29, .75);
+    }
+
+    .game-layout {
+      min-height: 430px;
+      flex: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 260px;
+      gap: 15px;
+    }
+    .arena, .sidebar-card {
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+    }
+    .arena {
+      position: relative;
+      min-height: 430px;
+      box-shadow: 0 14px 50px rgba(0, 0, 0, .22);
+    }
+    .arena-topline {
+      position: absolute;
+      z-index: 2;
+      inset: 14px 17px auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .arena-readout {
+      color: #789196;
+      font: 10px Consolas, "Courier New", monospace;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    .arena-readout strong { color: #b8d3ca; font-weight: 500; }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 430px;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    .scanline {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: .13;
+      background: repeating-linear-gradient(to bottom, transparent 0, transparent 3px, rgba(106, 201, 173, .1) 4px);
+      mix-blend-mode: screen;
+    }
+    .overlay {
+      position: absolute;
+      z-index: 3;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgba(5, 14, 17, .72);
+      backdrop-filter: blur(5px);
+      transition: opacity .2s, visibility .2s;
+    }
+    .overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .overlay-card {
+      width: min(420px, 100%);
+      text-align: center;
+      padding: 30px 28px;
+      border: 1px solid rgba(88, 240, 193, .25);
+      border-radius: 12px;
+      background: rgba(9, 23, 26, .95);
+      box-shadow: 0 18px 60px rgba(0, 0, 0, .4), inset 0 0 40px rgba(44, 153, 125, .05);
+    }
+    .overlay-icon {
+      width: 52px; height: 52px;
+      margin: 0 auto 15px;
+      display: grid; place-items: center;
+      color: var(--teal);
+      border: 1px solid rgba(88, 240, 193, .35);
+      border-radius: 15px;
+      background: rgba(88, 240, 193, .08);
+    }
+    .overlay-icon svg { width: 28px; height: 28px; }
+    .overlay-card h3 { margin: 0 0 9px; font-size: 23px; }
+    .overlay-card p { margin: 0 auto 20px; max-width: 330px; color: #95aaa7; font-size: 13px; line-height: 1.65; }
+    .primary-button {
+      min-width: 160px;
+      padding: 11px 17px;
+      color: #062019;
+      border: 0;
+      border-radius: 7px;
+      background: var(--teal);
+      font-weight: 750;
+      cursor: pointer;
+      transition: transform .18s, filter .18s;
+    }
+    .primary-button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .overlay-hint { display: block; margin-top: 13px; color: #637b7c; font: 10px Consolas, "Courier New", monospace; }
+
+    .sidebar { display: flex; flex-direction: column; gap: 12px; }
+    .sidebar-card { padding: 17px; }
+    .section-heading { justify-content: space-between; margin-bottom: 15px; }
+    .section-label { margin: 0; color: #8da6a2; font-size: 10px; }
+    .live-badge {
+      padding: 4px 6px;
+      color: #78ebbd;
+      border: 1px solid rgba(88, 240, 193, .2);
+      border-radius: 4px;
+      background: rgba(88, 240, 193, .07);
+      font: 9px Consolas, "Courier New", monospace;
+      letter-spacing: .08em;
+    }
+    .score-value { margin: 0; color: var(--teal); font: 34px Consolas, "Courier New", monospace; letter-spacing: -.05em; }
+    .score-caption { margin: 4px 0 0; color: #6f8887; font-size: 11px; }
+    .divider { height: 1px; margin: 16px 0; background: var(--line); }
+    .hud-row { justify-content: space-between; gap: 12px; margin: 12px 0; }
+    .hud-row .label { color: #7e9795; font-size: 9px; letter-spacing: .1em; }
+    .hud-row .value { color: #d3e5df; font: 12px Consolas, "Courier New", monospace; }
+    .integrity { display: flex; gap: 5px; margin-top: 9px; }
+    .integrity span { flex: 1; height: 5px; border-radius: 5px; background: #193137; transition: background .2s, box-shadow .2s; }
+    .integrity span.active { background: var(--teal); box-shadow: 0 0 8px rgba(88, 240, 193, .4); }
+    .integrity span.damaged { background: var(--red); box-shadow: 0 0 8px rgba(255, 101, 115, .3); }
+    .wave-progress { height: 5px; overflow: hidden; margin-top: 9px; border-radius: 4px; background: #193137; }
+    .wave-progress span { height: 100%; width: 0; display: block; background: var(--lime); transition: width .25s; }
+    .control-row { justify-content: space-between; gap: 8px; margin: 10px 0; color: #96aaa6; font-size: 11px; }
+    kbd {
+      min-width: 22px;
+      padding: 4px 6px;
+      color: #b5cbc4;
+      text-align: center;
+      border: 1px solid #294247;
+      border-bottom-width: 2px;
+      border-radius: 5px;
+      background: #122328;
+      font: 10px Consolas, "Courier New", monospace;
+    }
+    .key-group { display: flex; gap: 4px; }
+    .mission-note { margin: 0; color: #829997; font-size: 11px; line-height: 1.65; }
+    .mission-note strong { color: #c5d8d1; font-weight: 600; }
+    .footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 15px;
+      color: #5f7778;
+      font: 9px Consolas, "Courier New", monospace;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+    .footer span:last-child { color: #78918c; }
+
+    @media (max-width: 760px) {
+      .shell { padding-top: 15px; gap: 14px; }
+      .intro { align-items: start; flex-direction: column; gap: 12px; }
+      .game-layout { grid-template-columns: 1fr; min-height: 0; }
+      .arena { min-height: 390px; }
+      canvas { min-height: 390px; }
+      .sidebar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .sidebar-card:last-child { grid-column: 1 / -1; }
+    }
+    @media (max-width: 480px) {
+      .status { padding: 8px; font-size: 8px; }
+      .brand-mark { width: 38px; height: 38px; }
+      .topbar { gap: 10px; }
+      .top-actions { gap: 6px; }
+      .arena { min-height: 350px; }
+      canvas { min-height: 350px; }
+      .sidebar { grid-template-columns: 1fr; }
+      .sidebar-card:last-child { grid-column: auto; }
+      .footer { font-size: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M12 3 4.5 6v5.2c0 4.7 3.2 8.3 7.5 9.8 4.3-1.5 7.5-5.1 7.5-9.8V6L12 3Z" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M8.2 12.2h2l1.2-3.1 1.5 6 1.1-2.9h1.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <p class="eyebrow">G0465 // DEFENSE SYSTEMS</p>
+          <h1>Signal Jammer</h1>
+        </div>
+      </div>
+      <div class="top-actions">
+        <div class="status"><span class="status-dot"></span> DEFENSE LINK ACTIVE</div>
+        <button class="icon-button" id="pauseButton" aria-label="Pause game" title="Pause (P)" disabled>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 5v14M15 5v14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <section class="intro">
+      <div>
+        <h2>Protect the signal. Break the breach.</h2>
+        <p>Hostile transmissions are pushing through the network perimeter. Jam incoming signals before they reach the core, and hold the line for as long as you can.</p>
+      </div>
+      <div class="tag">SIMULATION&nbsp; // &nbsp;THREAT RESPONSE</div>
+    </section>
+
+    <section class="game-layout" aria-label="Signal Jammer game">
+      <div class="arena">
+        <div class="arena-topline">
+          <div class="arena-readout">SECTOR <strong>07-A</strong></div>
+          <div class="arena-readout">UPLINK <strong id="uplinkText">STANDBY</strong></div>
+        </div>
+        <canvas id="gameCanvas" aria-label="Game field. Move the jammer and intercept incoming signals."></canvas>
+        <div class="scanline"></div>
+        <div class="overlay" id="gameOverlay">
+          <div class="overlay-card">
+            <div class="overlay-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 4.5 6v5.2c0 4.7 3.2 8.3 7.5 9.8 4.3-1.5 7.5-5.1 7.5-9.8V6L12 3Z" stroke="currentColor" stroke-width="1.5"/><path d="M8.5 12h2l1.3-3 1.4 6 1.2-3h1.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            </div>
+            <h3 id="overlayTitle">Perimeter breach detected</h3>
+            <p id="overlayMessage">Take control of the jammer and intercept hostile signals before they hit the network core.</p>
+            <button class="primary-button" id="startButton">Initialize defense</button>
+            <span class="overlay-hint" id="overlayHint">MOVE: A / D OR ARROWS &nbsp;·&nbsp; JAM: SPACE OR CLICK</span>
+          </div>
+        </div>
+      </div>
+
+      <aside class="sidebar">
+        <section class="sidebar-card">
+          <div class="section-heading"><h3 class="section-label">Mission telemetry</h3><span class="live-badge" id="liveBadge">READY</span></div>
+          <p class="score-value" id="scoreValue">00000</p>
+          <p class="score-caption">signals neutralized</p>
+          <div class="divider"></div>
+          <div class="hud-row"><span class="label">CORE INTEGRITY</span><span class="value" id="integrityText">100%</span></div>
+          <div class="integrity" id="integrityBars" aria-label="Core integrity">
+            <span class="active"></span><span class="active"></span><span class="active"></span><span class="active"></span><span class="active"></span>
+          </div>
+          <div class="hud-row" style="margin-top:17px"><span class="label">CURRENT WAVE</span><span class="value" id="waveValue">01</span></div>
+          <div class="wave-progress"><span id="waveProgress"></span></div>
+          <div class="hud-row"><span class="label">BEST SCORE</span><span class="value" id="bestValue">00000</span></div>
+        </section>
+
+        <section class="sidebar-card">
+          <div class="section-heading"><h3 class="section-label">Controls</h3></div>
+          <div class="control-row"><span>Move jammer</span><span class="key-group"><kbd>A</kbd><kbd>D</kbd></span></div>
+          <div class="control-row"><span>Alternative</span><span class="key-group"><kbd>←</kbd><kbd>→</kbd></span></div>
+          <div class="control-row"><span>Fire jammer</span><kbd>SPACE</kbd></div>
+          <div class="control-row"><span>Pause / resume</span><kbd>P</kbd></div>
+          <div class="divider"></div>
+          <p class="mission-note"><strong>Protocol:</strong> Intercept the red hostile packets. Letting one through reduces core integrity. Signals get faster with every wave.</p>
+        </section>
+      </aside>
+    </section>
+
+    <footer class="footer"><span>G0465 &nbsp;·&nbsp; SIGNAL DEFENSE SIMULATION</span><span>LOCAL TRAINING MODE &nbsp; // &nbsp; NO NETWORK REQUIRED</span></footer>
+  </main>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const canvas = document.getElementById("gameCanvas");
+      const ctx = canvas.getContext("2d");
+      const overlay = document.getElementById("gameOverlay");
+      const overlayTitle = document.getElementById("overlayTitle");
+      const overlayMessage = document.getElementById("overlayMessage");
+      const overlayHint = document.getElementById("overlayHint");
+      const startButton = document.getElementById("startButton");
+      const pauseButton = document.getElementById("pauseButton");
+      const scoreValue = document.getElementById("scoreValue");
+      const bestValue = document.getElementById("bestValue");
+      const integrityText = document.getElementById("integrityText");
+      const integrityBars = [...document.querySelectorAll("#integrityBars span")];
+      const waveValue = document.getElementById("waveValue");
+      const waveProgress = document.getElementById("waveProgress");
+      const liveBadge = document.getElementById("liveBadge");
+      const uplinkText = document.getElementById("uplinkText");
+
+      const COLORS = {
+        teal: "#58f0c1",
+        lime: "#cdfa75",
+        red: "#ff6573",
+        amber: "#ffcf70",
+        grid: "rgba(80, 153, 135, 0.1)",
+        muted: "rgba(117, 153, 147, 0.4)"
+      };
+      const STORAGE_KEY = "g0465-signal-jammer-best";
+      const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+      const random = (min, max) => Math.random() * (max - min) + min;
+
+      class Jammer {
+        constructor() {
+          this.x = 0;
+          this.y = 0;
+          this.radius = 13;
+          this.speed = 340;
+          this.cooldown = 0;
+        }
+
+        reset(width, height) {
+          this.x = width / 2;
+          this.y = height - 43;
+          this.cooldown = 0;
+        }
+
+        update(dt, game) {
+          const direction = (game.keys.right ? 1 : 0) - (game.keys.left ? 1 : 0);
+          if (direction) this.x += direction * this.speed * dt;
+          this.x = clamp(this.x, this.radius + 10, game.width - this.radius - 10);
+          this.cooldown = Math.max(0, this.cooldown - dt);
+          if (game.keys.fire && this.cooldown === 0) {
+            game.bolts.push({ x: this.x, y: this.y - 15, speed: 500, radius: 2.5 });
+            this.cooldown = 0.22;
+          }
+        }
+
+        draw(context, time) {
+          context.save();
+          context.translate(this.x, this.y);
+          context.shadowColor = COLORS.teal;
+          context.shadowBlur = 18;
+          context.strokeStyle = COLORS.teal;
+          context.lineWidth = 1.6;
+          context.beginPath();
+          context.moveTo(0, -15);
+          context.lineTo(13, 9);
+          context.lineTo(5, 6);
+          context.lineTo(0, 11);
+          context.lineTo(-5, 6);
+          context.lineTo(-13, 9);
+          context.closePath();
+          context.stroke();
+          context.fillStyle = "rgba(88, 240, 193, 0.12)";
+          context.fill();
+          context.shadowBlur = 8;
+          context.fillStyle = COLORS.lime;
+          context.beginPath();
+          context.arc(0, 0, 2.5 + Math.sin(time * 9) * 0.7, 0, Math.PI * 2);
+          context.fill();
+          context.restore();
+        }
+      }
+
+      class Game {
+        constructor() {
+          this.width = 0;
+          this.height = 0;
+          this.dpr = 1;
+          this.state = "ready";
+          this.score = 0;
+          this.best = this.readBest();
+          this.integrity = 5;
+          this.wave = 1;
+          this.waveCount = 0;
+          this.waveTarget = 8;
+          this.spawnTimer = 0;
+          this.elapsed = 0;
+          this.lastFrame = 0;
+          this.keys = { left: false, right: false, fire: false };
+          this.pointerTarget = null;
+          this.enemies = [];
+          this.bolts = [];
+          this.particles = [];
+          this.stars = [];
+          this.jammer = new Jammer();
+          this.resizeObserver = new ResizeObserver(() => this.resize());
+          this.resizeObserver.observe(canvas.parentElement);
+          this.resize();
+          this.updateBestDisplay();
+          requestAnimationFrame((time) => this.loop(time));
+        }
+
+        readBest() {
+          try {
+            return Number(localStorage.getItem(STORAGE_KEY)) || 0;
+          } catch (error) {
+            console.warn("Best-score storage is unavailable; using this session only.", error);
+            return 0;
+          }
+        }
+
+        saveBest() {
+          try {
+            localStorage.setItem(STORAGE_KEY, String(this.best));
+          } catch (error) {
+            console.warn("Could not save the best score; it will be available for this session only.", error);
+          }
+        }
+
+        resize() {
+          const rect = canvas.getBoundingClientRect();
+          this.dpr = Math.min(window.devicePixelRatio || 1, 2);
+          this.width = Math.max(1, rect.width);
+          this.height = Math.max(1, rect.height);
+          canvas.width = Math.round(this.width * this.dpr);
+          canvas.height = Math.round(this.height * this.dpr);
+          ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+          this.stars = Array.from({ length: Math.floor(this.width * this.height / 6000) }, () => ({
+            x: Math.random() * this.width,
+            y: Math.random() * this.height,
+            radius: random(0.5, 1.35),
+            alpha: random(0.18, 0.65),
+            phase: random(0, Math.PI * 2)
+          }));
+          this.jammer.x = clamp(this.jammer.x || this.width / 2, 20, this.width - 20);
+          this.jammer.y = this.height - 43;
+        }
+
+        start() {
+          this.state = "playing";
+          this.score = 0;
+          this.integrity = 5;
+          this.wave = 1;
+          this.waveCount = 0;
+          this.waveTarget = 8;
+          this.spawnTimer = 0.7;
+          this.elapsed = 0;
+          this.enemies = [];
+          this.bolts = [];
+          this.particles = [];
+          this.keys.fire = false;
+          this.jammer.reset(this.width, this.height);
+          overlay.classList.add("hidden");
+          pauseButton.disabled = false;
+          liveBadge.textContent = "ENGAGED";
+          uplinkText.textContent = "PROTECTED";
+          this.updateHud();
+        }
+
+        pause() {
+          if (this.state === "playing") {
+            this.state = "paused";
+            this.showOverlay("System paused", "Defense simulation is on hold. Resume when you are ready.", "Resume defense");
+            liveBadge.textContent = "PAUSED";
+            uplinkText.textContent = "HOLD";
+          } else if (this.state === "paused") {
+            this.state = "playing";
+            overlay.classList.add("hidden");
+            liveBadge.textContent = "ENGAGED";
+            uplinkText.textContent = "PROTECTED";
+          }
+        }
+
+        showOverlay(title, message, buttonText) {
+          overlayTitle.textContent = title;
+          overlayMessage.textContent = message;
+          startButton.textContent = buttonText;
+          overlayHint.textContent = this.state === "paused"
+            ? "PRESS P TO RESUME"
+            : "MOVE: A / D OR ARROWS  ·  JAM: SPACE OR CLICK";
+          overlay.classList.remove("hidden");
+        }
+
+        end() {
+          this.state = "over";
+          this.keys.fire = false;
+          pauseButton.disabled = true;
+          liveBadge.textContent = "BREACHED";
+          uplinkText.textContent = "OFFLINE";
+          this.showOverlay("Core signal lost", `You neutralized ${this.score} hostile ${this.score === 1 ? "signal" : "signals"}. The perimeter held through wave ${String(this.wave).padStart(2, "0")}.`, "Reinitialize");
+          overlayHint.textContent = "DEFENSE SIMULATION COMPLETE";
+          this.best = Math.max(this.best, this.score);
+          this.saveBest();
+          this.updateHud();
+        }
+
+        spawnEnemy() {
+          const margin = 28;
+          const x = random(margin, Math.max(margin + 1, this.width - margin));
+          const type = Math.random() < 0.22 ? "heavy" : "standard";
+          const radius = type === "heavy" ? 11 : 8;
+          this.enemies.push({
+            x, y: -20, radius,
+            speed: random(68, 105) + (this.wave - 1) * 10,
+            phase: random(0, Math.PI * 2),
+            drift: random(-22, 22),
+            health: type === "heavy" ? 2 : 1,
+            type
+          });
+        }
+
+        burst(x, y, color, count) {
+          for (let i = 0; i < count; i++) {
+            const angle = random(0, Math.PI * 2);
+            const speed = random(35, 150);
+            this.particles.push({
+              x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+              life: random(0.22, 0.52), maxLife: 0.52, color, radius: random(1, 2.5)
+            });
+          }
+        }
+
+        update(dt) {
+          if (this.state !== "playing") {
+            this.updateParticles(dt * 0.45);
+            return;
+          }
+          this.elapsed += dt;
+          if (this.pointerTarget !== null && !this.keys.left && !this.keys.right) {
+            const delta = this.pointerTarget - this.jammer.x;
+            this.jammer.x += clamp(delta, -this.jammer.speed * dt, this.jammer.speed * dt);
+            if (Math.abs(delta) < 2) this.pointerTarget = null;
+          }
+          this.jammer.update(dt, this);
+          this.spawnTimer -= dt;
+          if (this.spawnTimer <= 0) {
+            this.spawnEnemy();
+            this.spawnTimer = Math.max(0.34, random(0.72, 1.25) - (this.wave - 1) * 0.055);
+          }
+
+          for (let i = this.bolts.length - 1; i >= 0; i--) {
+            const bolt = this.bolts[i];
+            bolt.y -= bolt.speed * dt;
+            if (bolt.y < -10) this.bolts.splice(i, 1);
+          }
+
+          for (let i = this.enemies.length - 1; i >= 0; i--) {
+            const enemy = this.enemies[i];
+            enemy.y += enemy.speed * dt;
+            enemy.x += Math.sin(this.elapsed * 2 + enemy.phase) * enemy.drift * dt;
+            enemy.x = clamp(enemy.x, enemy.radius, this.width - enemy.radius);
+            if (enemy.y > this.height - 26) {
+              this.enemies.splice(i, 1);
+              this.integrity = Math.max(0, this.integrity - 1);
+              this.burst(enemy.x, this.height - 22, COLORS.red, 8);
+              if (!this.integrity) {
+                this.end();
+                break;
+              }
+            }
+          }
+
+          for (let b = this.bolts.length - 1; b >= 0; b--) {
+            const bolt = this.bolts[b];
+            let hit = false;
+            for (let e = this.enemies.length - 1; e >= 0; e--) {
+              const enemy = this.enemies[e];
+              const dx = bolt.x - enemy.x;
+              const dy = bolt.y - enemy.y;
+              if (dx * dx + dy * dy < (enemy.radius + bolt.radius + 3) ** 2) {
+                enemy.health--;
+                this.bolts.splice(b, 1);
+                hit = true;
+                if (enemy.health <= 0) {
+                  this.enemies.splice(e, 1);
+                  this.score += enemy.type === "heavy" ? 25 : 10;
+                  this.waveCount++;
+                  this.burst(enemy.x, enemy.y, enemy.type === "heavy" ? COLORS.amber : COLORS.teal, 12);
+                  if (this.waveCount >= this.waveTarget) {
+                    this.wave++;
+                    this.waveCount = 0;
+                    this.waveTarget = 8 + (this.wave - 1) * 2;
+                    this.burst(this.width / 2, this.height * 0.32, COLORS.lime, 24);
+                  }
+                } else {
+                  this.burst(enemy.x, enemy.y, COLORS.amber, 5);
+                }
+                break;
+              }
+            }
+            if (hit) continue;
+          }
+          this.updateParticles(dt);
+          this.updateHud();
+        }
+
+        updateParticles(dt) {
+          for (let i = this.particles.length - 1; i >= 0; i--) {
+            const particle = this.particles[i];
+            particle.x += particle.vx * dt;
+            particle.y += particle.vy * dt;
+            particle.vx *= 0.985;
+            particle.vy *= 0.985;
+            particle.life -= dt;
+            if (particle.life <= 0) this.particles.splice(i, 1);
+          }
+        }
+
+        updateHud() {
+          scoreValue.textContent = String(this.score).padStart(5, "0");
+          integrityText.textContent = `${this.integrity * 20}%`;
+          integrityBars.forEach((bar, index) => {
+            bar.classList.toggle("active", index < this.integrity);
+            bar.classList.toggle("damaged", index >= this.integrity);
+          });
+          waveValue.textContent = String(this.wave).padStart(2, "0");
+          waveProgress.style.width = `${Math.min(100, this.waveCount / this.waveTarget * 100)}%`;
+          this.updateBestDisplay();
+        }
+
+        updateBestDisplay() {
+          bestValue.textContent = String(this.best).padStart(5, "0");
+        }
+
+        drawBackground(time) {
+          ctx.clearRect(0, 0, this.width, this.height);
+          const glow = ctx.createRadialGradient(this.width / 2, this.height * 0.55, 10, this.width / 2, this.height * 0.55, this.width * 0.7);
+          glow.addColorStop(0, "rgba(20, 67, 60, 0.21)");
+          glow.addColorStop(1, "rgba(5, 14, 17, 0)");
+          ctx.fillStyle = glow;
+          ctx.fillRect(0, 0, this.width, this.height);
+
+          ctx.strokeStyle = COLORS.grid;
+          ctx.lineWidth = 1;
+          const spacing = 42;
+          const offset = (time * 9) % spacing;
+          for (let x = spacing; x < this.width; x += spacing) {
+            ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, this.height); ctx.stroke();
+          }
+          for (let y = -spacing + offset; y < this.height; y += spacing) {
+            ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(this.width, y); ctx.stroke();
+          }
+
+          this.stars.forEach((star) => {
+            ctx.globalAlpha = star.alpha * (0.7 + Math.sin(time * 1.8 + star.phase) * 0.3);
+            ctx.fillStyle = "#a8e8d2";
+            ctx.beginPath(); ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2); ctx.fill();
+          });
+          ctx.globalAlpha = 1;
+
+          const perimeterY = this.height - 24;
+          ctx.setLineDash([4, 8]);
+          ctx.strokeStyle = "rgba(255, 101, 115, 0.42)";
+          ctx.beginPath(); ctx.moveTo(0, perimeterY); ctx.lineTo(this.width, perimeterY); ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.fillStyle = "rgba(255, 101, 115, 0.55)";
+          ctx.font = "9px Consolas, monospace";
+          ctx.textAlign = "left";
+          ctx.fillText("CORE PERIMETER", 12, perimeterY - 7);
+        }
+
+        drawEnemy(enemy, time) {
+          const color = enemy.type === "heavy" ? COLORS.amber : COLORS.red;
+          ctx.save();
+          ctx.translate(enemy.x, enemy.y);
+          ctx.rotate(Math.sin(time * 2 + enemy.phase) * 0.16);
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 12;
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          if (enemy.type === "heavy") {
+            ctx.moveTo(0, -enemy.radius - 2); ctx.lineTo(enemy.radius + 2, 0);
+            ctx.lineTo(0, enemy.radius + 2); ctx.lineTo(-enemy.radius - 2, 0); ctx.closePath();
+          } else {
+            ctx.moveTo(0, -enemy.radius); ctx.lineTo(enemy.radius, enemy.radius);
+            ctx.lineTo(-enemy.radius, enemy.radius); ctx.closePath();
+          }
+          ctx.stroke();
+          ctx.fillStyle = enemy.type === "heavy" ? "rgba(255, 207, 112, .12)" : "rgba(255, 101, 115, .11)";
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = color;
+          ctx.beginPath(); ctx.arc(0, 1, 2, 0, Math.PI * 2); ctx.fill();
+          if (enemy.type === "heavy" && enemy.health > 1) {
+            ctx.strokeStyle = "rgba(255, 207, 112, .55)";
+            ctx.beginPath(); ctx.arc(0, 0, enemy.radius + 5, -Math.PI / 2, Math.PI * 1.5); ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        draw(time) {
+          this.drawBackground(time);
+          this.enemies.forEach((enemy) => this.drawEnemy(enemy, time));
+          this.bolts.forEach((bolt) => {
+            ctx.save();
+            ctx.strokeStyle = COLORS.teal;
+            ctx.shadowColor = COLORS.teal;
+            ctx.shadowBlur = 12;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.moveTo(bolt.x, bolt.y + 9); ctx.lineTo(bolt.x, bolt.y - 7); ctx.stroke();
+            ctx.restore();
+          });
+          this.particles.forEach((particle) => {
+            ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
+            ctx.fillStyle = particle.color;
+            ctx.beginPath(); ctx.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2); ctx.fill();
+          });
+          ctx.globalAlpha = 1;
+          this.jammer.draw(ctx, time);
+        }
+
+        loop(timestamp) {
+          const dt = this.lastFrame ? Math.min((timestamp - this.lastFrame) / 1000, 0.033) : 0;
+          this.lastFrame = timestamp;
+          this.update(dt);
+          this.draw(timestamp / 1000);
+          requestAnimationFrame((time) => this.loop(time));
+        }
+      }
+
+      const game = new Game();
+      const setKey = (key, isDown) => {
+        if (key === "ArrowLeft" || key.toLowerCase() === "a") game.keys.left = isDown;
+        if (key === "ArrowRight" || key.toLowerCase() === "d") game.keys.right = isDown;
+        if (key === " " || key === "Spacebar") game.keys.fire = isDown;
+      };
+
+      window.addEventListener("keydown", (event) => {
+        if (["ArrowLeft", "ArrowRight", " "].includes(event.key)) event.preventDefault();
+        setKey(event.key, true);
+        if (!event.repeat && event.key.toLowerCase() === "p") game.pause();
+        if (!event.repeat && (event.key === "Enter" || event.key === " ") && game.state !== "playing" && game.state !== "paused") game.start();
+      });
+      window.addEventListener("keyup", (event) => setKey(event.key, false));
+      window.addEventListener("blur", () => {
+        game.keys.left = false;
+        game.keys.right = false;
+        game.keys.fire = false;
+        if (game.state === "playing") game.pause();
+      });
+      startButton.addEventListener("click", () => {
+        if (game.state === "paused") game.pause();
+        else game.start();
+      });
+      pauseButton.addEventListener("click", () => game.pause());
+      canvas.addEventListener("pointermove", (event) => {
+        const bounds = canvas.getBoundingClientRect();
+        game.pointerTarget = event.clientX - bounds.left;
+      });
+      canvas.addEventListener("pointerdown", (event) => {
+        if (game.state !== "playing") return;
+        canvas.setPointerCapture(event.pointerId);
+        game.keys.fire = true;
+      });
+      canvas.addEventListener("pointerup", () => { game.keys.fire = false; });
+      canvas.addEventListener("pointercancel", () => { game.keys.fire = false; });
+      canvas.addEventListener("pointerleave", () => { game.keys.fire = false; });
+    })();
+  </script>
+</body>
+</html>
