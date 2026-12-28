@@ -237,12 +237,58 @@
     .hud-row { justify-content: space-between; gap: 12px; margin: 12px 0; }
     .hud-row .label { color: #8e92bd; font-size: 9px; letter-spacing: .1em; }
     .hud-row .value { color: #d8dcf5; font: 12px Consolas, "Courier New", monospace; }
-    .integrity { display: flex; gap: 5px; margin-top: 9px; }
-    .integrity span { flex: 1; height: 5px; border-radius: 5px; background: #242747; transition: background .2s, box-shadow .2s; }
-    .integrity span.active { background: var(--teal); box-shadow: 0 0 8px rgba(84, 233, 255, .5); }
-    .integrity span.damaged { background: var(--red); box-shadow: 0 0 8px rgba(255, 101, 115, .3); }
+    .telemetry-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+    .telemetry-cell {
+      min-width: 0;
+      padding: 9px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(84, 233, 255, .14);
+      border-radius: 6px;
+      background: linear-gradient(120deg, rgba(84, 233, 255, .055), rgba(161, 108, 255, .045));
+    }
+    .telemetry-cell .label { color: #8e92bd; font-size: 8px; letter-spacing: .08em; }
+    .telemetry-cell .value { color: #c9f8ff; font: 12px Consolas, "Courier New", monospace; }
+    .telemetry-cell .value.threat { color: #ff8290; text-shadow: 0 0 8px rgba(255, 101, 115, .65); animation: threat-pulse 1s ease-in-out infinite alternate; }
+    .cyber-meter {
+      position: relative;
+      height: 7px;
+      margin-top: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(126, 145, 255, .12);
+      border-radius: 6px;
+      background: #1c2142;
+      box-shadow: inset 0 0 6px rgba(0, 0, 0, .45);
+    }
+    .cyber-meter > span {
+      position: relative;
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      background: linear-gradient(90deg, #4489ff, #54e9ff 72%, #d2ffff);
+      box-shadow: 0 0 10px rgba(84, 233, 255, .52);
+      transition: width .22s ease, background .2s;
+    }
+    .cyber-meter > span::after, .energy-meter > span::after {
+      position: absolute;
+      inset: 0;
+      content: "";
+      background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, .58) 50%, transparent 80%);
+      transform: translateX(-110%);
+      animation: meter-sheen 2.4s linear infinite;
+    }
+    .hull-meter > span { background: linear-gradient(90deg, #49e2c2, #78ffdb); }
+    .hull-meter.low > span { background: linear-gradient(90deg, #ff536e, #ffafbd); box-shadow: 0 0 10px rgba(255, 83, 110, .55); }
+    .signal-meter > span { background: linear-gradient(90deg, #5c74ff, #54e9ff 70%, #b1f8ff); }
+    .signal-meter.low > span { background: linear-gradient(90deg, #ff536e, #ffafbd); box-shadow: 0 0 10px rgba(255, 83, 110, .5); }
+    @keyframes meter-sheen { to { transform: translateX(110%); } }
+    @keyframes threat-pulse { to { opacity: .58; } }
     .energy-meter { height: 6px; overflow: hidden; border-radius: 6px; background: #242747; }
     .energy-meter span {
+      position: relative;
       display: block;
       width: 100%;
       height: 100%;
@@ -360,12 +406,16 @@
         <section class="sidebar-card">
           <div class="section-heading"><h3 class="section-label">Mission telemetry</h3><span class="live-badge" id="liveBadge">READY</span></div>
           <p class="score-value" id="scoreValue">00000</p>
-          <p class="score-caption">signals neutralized</p>
-          <div class="divider"></div>
-          <div class="hud-row"><span class="label">SIGNAL INTEGRITY</span><span class="value" id="integrityText">100%</span></div>
-          <div class="integrity" id="integrityBars" aria-label="Signal integrity">
-            <span class="active"></span><span class="active"></span><span class="active"></span><span class="active"></span><span class="active"></span>
+          <p class="score-caption">SCORE &nbsp;·&nbsp; SIGNALS NEUTRALIZED</p>
+          <div class="telemetry-grid" aria-label="Run telemetry">
+            <div class="telemetry-cell"><span class="label">ELAPSED</span><span class="value" id="timerValue">00:00</span></div>
+            <div class="telemetry-cell"><span class="label">HOSTILES</span><span class="value" id="enemyCount">00</span></div>
           </div>
+          <div class="divider"></div>
+          <div class="hud-row"><span class="label">DRONE HULL</span><span class="value" id="healthText">100%</span></div>
+          <div class="cyber-meter hull-meter" role="meter" aria-label="Drone hull health" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="healthBar"></span></div>
+          <div class="hud-row"><span class="label">SIGNAL INTEGRITY</span><span class="value" id="integrityText">100%</span></div>
+          <div class="cyber-meter signal-meter" role="meter" aria-label="Signal integrity" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span id="integrityBar"></span></div>
           <div class="hud-row"><span class="label">UPLINK STATUS</span><span class="value" id="signalStatus">STABLE</span></div>
           <div class="hud-row" style="margin-top:17px"><span class="label">SHIELD ENERGY</span><span class="value" id="energyText">100%</span></div>
           <div class="energy-meter" aria-label="Signal jammer energy"><span id="energyBar"></span></div>
@@ -385,7 +435,7 @@
           <div class="control-row"><span>Dash attack</span><kbd>SHIFT</kbd></div>
           <div class="control-row"><span>Pause / resume</span><kbd>P</kbd></div>
           <div class="divider"></div>
-          <p class="mission-note"><strong>Protocol:</strong> Crimson drones, violet waves, amber particles, and blue heavies use straight, zigzag, curved, or unpredictable tower-bound paths. Speed and health rise as waves progress; tougher hostiles need repeated jammer hits. Hold SHIFT to dash through threats (1.7s cooldown); hold SPACE to jam. Impacts deal 12–30% integrity damage; recovery starts after 2.5s. Neutralize 8 per wave.</p>
+          <p class="mission-note"><strong>Protocol:</strong> Direct hits damage drone hull; tower or perimeter impacts damage separate signal integrity. Signal recovers after 2.5s without a hit. Hold SHIFT to dash and SPACE to jam; neutralize 8 signals per wave.</p>
         </section>
       </aside>
     </section>
@@ -407,8 +457,12 @@
       const pauseButton = document.getElementById("pauseButton");
       const scoreValue = document.getElementById("scoreValue");
       const bestValue = document.getElementById("bestValue");
+      const timerValue = document.getElementById("timerValue");
+      const enemyCount = document.getElementById("enemyCount");
+      const healthText = document.getElementById("healthText");
+      const healthBar = document.getElementById("healthBar");
       const integrityText = document.getElementById("integrityText");
-      const integrityBars = [...document.querySelectorAll("#integrityBars span")];
+      const integrityBar = document.getElementById("integrityBar");
       const signalStatus = document.getElementById("signalStatus");
       const energyText = document.getElementById("energyText");
       const energyBar = document.getElementById("energyBar");
@@ -444,6 +498,8 @@
           this.velocityY = 0;
           this.rotation = -Math.PI / 2;
           this.invulnerability = 0;
+          this.maxHealth = 100;
+          this.health = this.maxHealth;
           this.perspectiveScale = 1;
           this.bank = 0;
           this.energy = 100;
@@ -469,6 +525,7 @@
           this.velocityY = 0;
           this.rotation = -Math.PI / 2;
           this.invulnerability = 0;
+          this.health = this.maxHealth;
           this.perspectiveScale = 1;
           this.bank = 0;
           this.energy = 100;
@@ -953,7 +1010,7 @@
           overlay.classList.remove("hidden");
         }
 
-        end() {
+        end(reason = "signal") {
           this.state = "over";
           this.keys.shield = false;
           this.drone.shieldActive = false;
@@ -961,9 +1018,13 @@
           this.drone.dashing = false;
           this.drone.trailPoints = [];
           pauseButton.disabled = true;
-          liveBadge.textContent = "BREACHED";
+          liveBadge.textContent = reason === "drone" ? "DRONE DOWN" : "BREACHED";
           uplinkText.textContent = "OFFLINE";
-          this.showOverlay("Signal integrity lost", `Signal integrity fell to 0%. You neutralized ${this.score} hostile ${this.score === 1 ? "signal" : "signals"} through wave ${String(this.wave).padStart(2, "0")}.`, "Reinitialize");
+          const title = reason === "drone" ? "Defense drone disabled" : "Signal integrity lost";
+          const outcome = reason === "drone"
+            ? "Drone hull depleted."
+            : "Signal integrity fell to 0%.";
+          this.showOverlay(title, `${outcome} You neutralized ${this.score} hostile ${this.score === 1 ? "signal" : "signals"} through wave ${String(this.wave).padStart(2, "0")}.`, "Reinitialize");
           overlayHint.textContent = "DEFENSE SIMULATION COMPLETE";
           this.best = Math.max(this.best, this.score);
           this.saveBest();
@@ -1121,6 +1182,14 @@
           if (this.signalIntegrity === 0) this.end();
         }
 
+        damageDrone(amount) {
+          this.drone.health = Math.max(0, this.drone.health - amount);
+          this.screenShake = Math.max(this.screenShake, Math.min(5, amount * 0.15));
+          this.createExplosion(this.drone.x, this.drone.y, COLORS.red, 42 + amount * 0.35);
+          this.burst(this.drone.x, this.drone.y, COLORS.red, 10);
+          if (this.drone.health === 0) this.end("drone");
+        }
+
         recoverSignal(dt) {
           this.signalDamageFlash = Math.max(0, this.signalDamageFlash - dt);
           this.recoveryFlash = Math.max(0, this.recoveryFlash - dt);
@@ -1243,7 +1312,7 @@
               this.enemies.splice(i, 1);
               if (this.drone.invulnerability === 0) {
                 this.drone.invulnerability = 1.15;
-                this.damageSignal(this.drone.x, this.drone.y, enemy.damage);
+                this.damageDrone(enemy.damage);
                 if (this.state !== "playing") break;
               } else {
                 this.burst(enemy.x, enemy.y, COLORS.red, 14);
@@ -1321,12 +1390,18 @@
 
         updateHud() {
           scoreValue.textContent = String(this.score).padStart(5, "0");
+          const wholeSeconds = Math.floor(this.elapsed);
+          timerValue.textContent = `${String(Math.floor(wholeSeconds / 60)).padStart(2, "0")}:${String(wholeSeconds % 60).padStart(2, "0")}`;
+          enemyCount.textContent = String(this.enemies.length).padStart(2, "0");
+          enemyCount.classList.toggle("threat", this.enemies.length > 0);
+          healthText.textContent = `${Math.ceil(this.drone.health)}%`;
+          healthBar.style.width = `${this.drone.health}%`;
+          healthBar.parentElement.classList.toggle("low", this.drone.health <= 30);
+          healthBar.parentElement.setAttribute("aria-valuenow", String(Math.ceil(this.drone.health)));
           integrityText.textContent = `${Math.ceil(this.signalIntegrity)}%`;
-          const integritySegments = Math.ceil(this.signalIntegrity / 20);
-          integrityBars.forEach((bar, index) => {
-            bar.classList.toggle("active", index < integritySegments);
-            bar.classList.toggle("damaged", index >= integritySegments);
-          });
+          integrityBar.style.width = `${this.signalIntegrity}%`;
+          integrityBar.parentElement.classList.toggle("low", this.signalIntegrity <= 30);
+          integrityBar.parentElement.setAttribute("aria-valuenow", String(Math.ceil(this.signalIntegrity)));
           let uplinkState = "STABLE";
           if (this.state === "over") {
             uplinkState = "OFFLINE";
